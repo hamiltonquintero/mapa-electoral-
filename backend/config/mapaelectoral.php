@@ -14,7 +14,9 @@ return [
             'lat' => env('MAP_CENTER_LAT', 5.0689),
             'lng' => env('MAP_CENTER_LNG', -75.5174),
         ],
-        'map_zoom_initial' => env('MAP_ZOOM_INITIAL', 9),
+        'map_zoom_initial' => env('MAP_ZOOM_INITIAL', 11),
+        'subregion_scope' => 'Centro Sur',
+        'municipios_centro_sur' => ['17001', '17873', '17174', '17524', '17486'],
     ],
 
     'files' => [

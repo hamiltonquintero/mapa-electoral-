@@ -45,16 +45,37 @@ class ReporteController extends Controller
             ->orderBy('fecha')
             ->get();
 
-        // Top 10 municipios
-        $topMunicipios = DB::table('mv_conteo_territorio as mv')
-            ->join('territorios as t', 't.id', '=', 'mv.territorio_id')
-            ->select('t.nombre', 'mv.total as total')
-            ->where('t.tipo', 'municipio')
-            ->when($campaniaId,  fn($q) => $q->where('mv.campana_id', $campaniaId))
-            ->when($candidatoId, fn($q) => $q->where('mv.candidato_id', $candidatoId))
+        // Top 10 municipios — query directa en lugar de vista materializada PostgreSQL
+        $topMunicipios = DB::table('simpatizantes as s')
+            ->join('territorios as t', 't.id', '=', 's.territorio_id')
+            ->join('territorios as mun', function ($join) {
+                $join->on('mun.id', '=', 't.padre_id')
+                     ->where('mun.tipo', 'municipio');
+            })
+            ->select('mun.nombre', DB::raw('COUNT(s.id) as total'))
+            ->whereNull('s.deleted_at')
+            ->when($campaniaId,  fn($q) => $q->where('s.campana_id', $campaniaId))
+            ->groupBy('mun.id', 'mun.nombre')
             ->orderByDesc('total')
             ->limit(10)
-            ->get();
+            ->get()
+            ->concat(
+                // También los municipios que son directamente el territorio
+                DB::table('simpatizantes as s')
+                    ->join('territorios as t', 't.id', '=', 's.territorio_id')
+                    ->select('t.nombre', DB::raw('COUNT(s.id) as total'))
+                    ->where('t.tipo', 'municipio')
+                    ->whereNull('s.deleted_at')
+                    ->when($campaniaId, fn($q) => $q->where('s.campana_id', $campaniaId))
+                    ->groupBy('t.id', 't.nombre')
+                    ->orderByDesc('total')
+                    ->limit(10)
+                    ->get()
+            )
+            ->sortByDesc('total')
+            ->unique('nombre')
+            ->take(10)
+            ->values();
 
         // Capturas por digitador (top 10)
         $porDigitador = (clone $base)

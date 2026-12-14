@@ -10,32 +10,46 @@
             <div class="min-w-0">
               <div class="flex items-center gap-2 mb-1">
                 <UsersIcon class="w-4 h-4 opacity-80" />
-                <span class="text-xs font-medium uppercase tracking-wider opacity-80">Simpatizantes</span>
+                <span class="text-xs font-medium uppercase tracking-wider opacity-80">Gestión de Simpatizantes</span>
               </div>
               <h3 class="text-base font-bold truncate">{{ titulo }}</h3>
               <p class="text-xs opacity-70 mt-0.5">{{ subtitulo }}</p>
             </div>
-            <button
-              class="ml-3 w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center flex-shrink-0 transition"
-              @click="$emit('close')"
-            >
-              <XMarkIcon class="w-4 h-4" />
-            </button>
+            <div class="flex items-center gap-1.5 ml-3 flex-shrink-0">
+              <button
+                class="px-2.5 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-bold flex items-center gap-1 transition cursor-pointer shadow-xs"
+                @click="$emit('nuevo-simpatizante', { territorio_id: territorioId, puesto_id: puestoId, mesa })"
+                title="Registrar nuevo simpatizante en esta ubicación"
+              >
+                <span>➕</span>
+                <span>Nuevo</span>
+              </button>
+              <button
+                class="w-7 h-7 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center transition cursor-pointer"
+                @click="$emit('close')"
+              >
+                <XMarkIcon class="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <!-- Stats rápidas -->
-          <div class="grid grid-cols-3 gap-2">
-            <div class="bg-white/15 rounded-lg p-2 text-center">
-              <p class="text-xl font-bold">{{ total.toLocaleString('es-CO') }}</p>
-              <p class="text-xs opacity-70">Total</p>
+          <!-- Stats rápidas reales -->
+          <div class="grid grid-cols-4 gap-1.5">
+            <div class="bg-white/15 rounded-lg p-1.5 text-center">
+              <p class="text-lg font-bold">{{ totalBase.toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] opacity-75">Total</p>
             </div>
-            <div class="bg-white/15 rounded-lg p-2 text-center">
-              <p class="text-xl font-bold text-emerald-300">{{ totalValidados.toLocaleString('es-CO') }}</p>
-              <p class="text-xs opacity-70">Validados</p>
+            <div class="bg-white/15 rounded-lg p-1.5 text-center">
+              <p class="text-lg font-bold text-emerald-300">{{ totalValidados.toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] opacity-75">Validados</p>
             </div>
-            <div class="bg-white/15 rounded-lg p-2 text-center">
-              <p class="text-xl font-bold text-amber-300">{{ totalPendientes.toLocaleString('es-CO') }}</p>
-              <p class="text-xs opacity-70">Pendientes</p>
+            <div class="bg-white/15 rounded-lg p-1.5 text-center">
+              <p class="text-lg font-bold text-amber-300">{{ totalPendientes.toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] opacity-75">Pendientes</p>
+            </div>
+            <div class="bg-white/15 rounded-lg p-1.5 text-center">
+              <p class="text-lg font-bold text-cyan-200">{{ totalVotaron.toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] opacity-75">Votaron</p>
             </div>
           </div>
         </div>
@@ -46,10 +60,19 @@
           <input
             v-model="busqueda"
             type="text"
-            placeholder="Buscar por nombre..."
+            placeholder="Buscar por nombre o cédula..."
             class="flex-1 text-sm outline-none text-gray-700 placeholder-gray-400"
             @input="onBuscar"
           />
+          <button
+            v-if="mesa"
+            class="text-[11px] bg-indigo-100 text-indigo-800 font-bold px-2 py-1 rounded-full flex items-center gap-1 cursor-pointer"
+            @click="$emit('clear-mesa')"
+            title="Quitar filtro de mesa"
+          >
+            <span>Mesa {{ mesa }}</span>
+            <span>✕</span>
+          </button>
           <select
             v-model="filtroEstado"
             class="text-xs border border-gray-200 rounded-lg px-2 py-1.5 text-gray-600 outline-none"
@@ -57,7 +80,8 @@
           >
             <option value="">Todos</option>
             <option value="validado">Validados</option>
-            <option value="borrador">Pendientes</option>
+            <option value="borrador">Borradores</option>
+            <option value="pendiente_evidencia">Pend. Evidencia</option>
           </select>
         </div>
 
@@ -106,9 +130,33 @@
                 </div>
               </div>
 
-              <!-- Zona si difiere del territorio actual -->
-              <div v-if="s.territorio_nombre" class="flex-shrink-0 text-right">
-                <p class="text-xs text-gray-400 max-w-[80px] truncate">{{ s.territorio_nombre }}</p>
+              <!-- Acciones directas: Validar, Votar y Ver Ficha -->
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  v-if="s.estado !== 'validado'"
+                  class="px-2 py-1 rounded-full text-[10px] font-bold bg-amber-50 hover:bg-emerald-100 text-amber-800 hover:text-emerald-800 border border-amber-200 transition cursor-pointer"
+                  @click="validarRapido(s)"
+                  title="Validar simpatizante"
+                >
+                  ✓ Validar
+                </button>
+                <button
+                  class="px-2 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
+                  :class="s.ha_votado
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                    : 'bg-gray-100 hover:bg-blue-50 text-gray-700 hover:text-blue-700 border border-gray-200'"
+                  @click="alternarVoto(s)"
+                  title="Marcar o desmarcar voto Día D"
+                >
+                  <span>{{ s.ha_votado ? '✓ Votó' : '⚪ Voto' }}</span>
+                </button>
+                <button
+                  class="w-7 h-7 rounded-full bg-gray-100 hover:bg-blue-100 text-gray-600 hover:text-blue-700 flex items-center justify-center text-xs transition cursor-pointer"
+                  @click="irADetalle(s.id)"
+                  title="Ver o editar ficha completa"
+                >
+                  ✏️
+                </button>
               </div>
             </div>
 
@@ -145,12 +193,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   XMarkIcon, UsersIcon, MagnifyingGlassIcon,
   ChevronLeftIcon, ChevronRightIcon,
 } from '@heroicons/vue/24/outline'
 import { mapaService } from '@/services/mapaService'
+import api from '@/services/api'
+
+const router = useRouter()
 
 const props = defineProps({
   territorioId: { type: [Number, String], required: true },
@@ -160,19 +212,22 @@ const props = defineProps({
   mesa:         { type: [Number, String], default: null },
   campanaId:    { type: [Number, String], default: 1 },
 })
-defineEmits(['close'])
+const emit = defineEmits(['close', 'nuevo-simpatizante', 'clear-mesa'])
 
-const simpatizantes = ref([])
-const loading       = ref(false)
-const busqueda      = ref('')
-const filtroEstado  = ref('')
-const total         = ref(0)
-const paginaActual  = ref(1)
-const totalPaginas  = ref(1)
-let   busquedaTimer = null
+const simpatizantes      = ref([])
+const loading            = ref(false)
+const busqueda           = ref('')
+const filtroEstado       = ref('')
+const total              = ref(0)
+const totalBase          = ref(0)
+const totalValidados     = ref(0)
+const totalPendientes    = ref(0)
+const totalVotaron       = ref(0)
+const paginaActual       = ref(1)
+const totalPaginas       = ref(1)
+let   busquedaTimer      = null
 
-const totalValidados  = computed(() => simpatizantes.value.filter(s => s.estado === 'validado').length)
-const totalPendientes = computed(() => simpatizantes.value.filter(s => s.estado !== 'validado').length)
+const simpatizantesFiltrados = simpatizantes
 
 async function cargar(pagina = 1) {
   loading.value = true
@@ -183,15 +238,19 @@ async function cargar(pagina = 1) {
       por_pagina: 20,
       pagina,
     }
-    if (props.puestoId) params.puesto_id = props.puestoId
-    if (props.mesa)     params.mesa      = props.mesa
-    if (filtroEstado.value) params.estado = filtroEstado.value
-    // Nota: búsqueda local por ahora (el endpoint aún no tiene filtro por nombre)
+    if (props.puestoId)     params.puesto_id = props.puestoId
+    if (props.mesa)         params.mesa      = props.mesa
+    if (filtroEstado.value) params.estado    = filtroEstado.value
+    if (busqueda.value.trim()) params.buscar = busqueda.value.trim()
 
     const { data } = await mapaService.simpatizantesTerritorio(props.territorioId, params)
-    simpatizantes.value = data.data ?? []
-    total.value         = data.meta?.total ?? simpatizantes.value.length
-    totalPaginas.value  = data.meta?.total_paginas ?? 1
+    simpatizantes.value   = data.data ?? []
+    total.value           = data.meta?.total ?? simpatizantes.value.length
+    totalBase.value       = data.meta?.total_base ?? total.value
+    totalValidados.value  = data.meta?.total_validados ?? simpatizantes.value.filter(s => s.estado === 'validado').length
+    totalPendientes.value = data.meta?.total_pendientes ?? simpatizantes.value.filter(s => s.estado !== 'validado').length
+    totalVotaron.value    = data.meta?.total_votaron ?? simpatizantes.value.filter(s => s.ha_votado).length
+    totalPaginas.value    = data.meta?.total_paginas ?? 1
   } catch (e) {
     simpatizantes.value = []
     console.error('Error cargando simpatizantes', e)
@@ -200,21 +259,39 @@ async function cargar(pagina = 1) {
   }
 }
 
-// Filtrado local por nombre (rápido, sin llamada extra)
-const simpatizantesFiltrados = computed(() => {
-  if (!busqueda.value) return simpatizantes.value
-  const q = busqueda.value.toLowerCase()
-  return simpatizantes.value.filter(s =>
-    s.nombre_completo?.toLowerCase().includes(q)
-  )
-})
+async function alternarVoto(s) {
+  try {
+    const resp = await api.post(`/mapa/simpatizantes/${s.id}/toggle-voto`)
+    s.ha_votado = resp.data?.ha_votado
+    s.hora_voto = resp.data?.hora_voto
+    totalVotaron.value += s.ha_votado ? 1 : -1
+  } catch (e) {
+    console.error('Error al alternar voto', e)
+  }
+}
 
-// Reemplazar simpatizantes con los filtrados para el template
+async function validarRapido(s) {
+  try {
+    await api.post(`/simpatizantes/${s.id}/cambiar-estado`, { estado: 'validado' })
+    s.estado = 'validado'
+    totalValidados.value += 1
+    totalPendientes.value = Math.max(0, totalPendientes.value - 1)
+  } catch (e) {
+    console.error('Error al validar simpatizante', e)
+  }
+}
+
+function irADetalle(id) {
+  emit('close')
+  router.push(`/simpatizantes/${id}`)
+}
 
 function onBuscar() {
   clearTimeout(busquedaTimer)
   busquedaTimer = setTimeout(() => cargar(1), 300)
 }
+
+watch(() => props.mesa, () => cargar(1))
 
 onMounted(() => cargar(1))
 </script>

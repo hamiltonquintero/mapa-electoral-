@@ -13,7 +13,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => !!token.value && !!user.value)
 
   const roles = computed(() =>
-    user.value?.roles?.map((r) => r.name) ?? [],
+    (user.value?.roles ?? []).map((r) => (typeof r === 'string' ? r : r?.name ?? '')).filter(Boolean),
   )
 
   const permissions = computed(() =>

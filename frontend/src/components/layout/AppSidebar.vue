@@ -59,7 +59,7 @@ import { MapPinIcon } from '@heroicons/vue/24/solid'
 import {
   MapIcon, UsersIcon, ArrowUpTrayIcon,
   ClipboardDocumentListIcon, ChartBarIcon,
-  Cog6ToothIcon,
+  Cog6ToothIcon, TableCellsIcon, PhoneIcon,
 } from '@heroicons/vue/24/outline'
 import NavItem    from './NavItem.vue'
 import UserAvatar from '@/components/ui/UserAvatar.vue'
@@ -74,6 +74,18 @@ const navItems = computed(() => [
     label: 'Mapa Electoral',
     icon: MapIcon,
     to: '/mapa',
+  },
+  {
+    name: 'power-bi',
+    label: 'Base de Datos (Power BI)',
+    icon: TableCellsIcon,
+    to: '/power-bi',
+  },
+  {
+    name: 'estructura-mando',
+    label: 'Líderes y Mando',
+    icon: PhoneIcon,
+    to: '/estructura-mando',
   },
   {
     name: 'simpatizantes',

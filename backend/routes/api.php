@@ -10,61 +10,6 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::prefix('v1')->group(function () {
-    
-    Route::get('/debug-db', function () {
-        try {
-            \Illuminate\Support\Facades\DB::connection()->getPdo();
-            return response()->json([
-                'status' => 'connected',
-                'driver' => \Illuminate\Support\Facades\DB::getDriverName(),
-                'database' => \Illuminate\Support\Facades\DB::getDatabaseName(),
-                'users' => \Illuminate\Support\Facades\DB::table('users')->count(),
-                'campanas' => \Illuminate\Support\Facades\DB::table('campanas')->count(),
-                'territorios' => \Illuminate\Support\Facades\DB::table('territorios')->count(),
-                'puestos_votacion' => \Illuminate\Support\Facades\DB::table('puestos_votacion')->count(),
-                'simpatizantes' => \Illuminate\Support\Facades\DB::table('simpatizantes')->count(),
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => 'error',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile() . ':' . $e->getLine(),
-            ], 500);
-        }
-    });
-
-    Route::get('/loaded-extensions', function () {
-        return response()->json([
-            'commit' => 'v9-userid-fix',
-            'pdo_drivers' => \PDO::getAvailableDrivers(),
-            'loaded_extensions' => array_values(array_intersect(
-                get_loaded_extensions(),
-                ['pdo_pgsql', 'pgsql', 'pdo_mysql', 'gd', 'zip', 'bcmath', 'opcache']
-            )),
-            'db_connection' => config('database.default'),
-            'database_url' => env('DATABASE_URL') ? 'configured' : 'missing',
-        ]);
-    });
-
-    Route::get('/seed-database', function () {
-        try {
-            (new \Database\Seeders\PuestoVotacionSeeder())->run();
-            (new \Database\Seeders\SimpatizanteSeeder())->run();
-
-            return response()->json([
-                'status' => 'success',
-                'puestos_votacion' => \Illuminate\Support\Facades\DB::table('puestos_votacion')->count(),
-                'simpatizantes' => \Illuminate\Support\Facades\DB::table('simpatizantes')->count(),
-                'campanas' => \Illuminate\Support\Facades\DB::table('campanas')->count(),
-            ]);
-        } catch (\Throwable $e) {
-            return response()->json([
-                'status' => 'error',
-                'message' => $e->getMessage(),
-                'file' => $e->getFile() . ':' . $e->getLine(),
-            ], 500);
-        }
-    });
 
     // Ruta fallback para peticiones sin token
     Route::get('/login', fn() => response()->json(['message' => 'No autenticado.'], 401))->name('login');
@@ -143,15 +88,15 @@ Route::prefix('v1')->group(function () {
             Route::delete('/{formulario}', [App\Http\Controllers\Api\FormularioController::class, 'destroy']);
         });
         
-        // Importaciones
+        // Importaciones — /resumen ANTES del wildcard /{importacion} para evitar colisión
         Route::prefix('importaciones')->middleware('permission:importacion.realizar')->group(function () {
             Route::get('/', [App\Http\Controllers\Api\ImportacionController::class, 'index']);
+            Route::get('/resumen', [App\Http\Controllers\Api\ImportacionController::class, 'resumen']);
             Route::post('/validar', [App\Http\Controllers\Api\ImportacionController::class, 'validar']);
             Route::post('/', [App\Http\Controllers\Api\ImportacionController::class, 'store']);
             Route::get('/{importacion}', [App\Http\Controllers\Api\ImportacionController::class, 'show']);
             Route::post('/{importacion}/revertir', [App\Http\Controllers\Api\ImportacionController::class, 'revertir'])
                 ->middleware('permission:importacion.revertir');
-            Route::get('/resumen', [App\Http\Controllers\Api\ImportacionController::class, 'resumen']);
         });
 
         // Reportes
@@ -161,14 +106,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/productividad',[App\Http\Controllers\Api\ReporteController::class, 'productividad']);
         });
 
-        // Estadísticas (Vistas Materializadas)
+        // Estadísticas — infoViews y refreshViews eliminados (no implementados en MySQL)
         Route::prefix('estadisticas')->group(function () {
             Route::get('/conteos-territorio', [App\Http\Controllers\Api\EstadisticasController::class, 'conteosTerritorio']);
             Route::get('/conteos-puesto-mesa', [App\Http\Controllers\Api\EstadisticasController::class, 'conteosPuestoMesa']);
             Route::get('/generales', [App\Http\Controllers\Api\EstadisticasController::class, 'generales']);
             Route::get('/top-territorios', [App\Http\Controllers\Api\EstadisticasController::class, 'topTerritorios']);
-            Route::get('/info-views', [App\Http\Controllers\Api\EstadisticasController::class, 'infoViews']);
-            Route::post('/refresh-views', [App\Http\Controllers\Api\EstadisticasController::class, 'refreshViews']);
         });
 
         // Exportaciones
@@ -222,5 +165,8 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('campanas', App\Http\Controllers\Api\CampanaController::class);
         Route::apiResource('candidatos', App\Http\Controllers\Api\CandidatoController::class);
         Route::apiResource('puestos-votacion', App\Http\Controllers\Api\PuestoVotacionController::class);
+        Route::post('responsables/masivo', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'storeMasivo']);
+        Route::apiResource('responsables', App\Http\Controllers\Api\ResponsableElectoralController::class)
+            ->except(['show']);
     });
 });

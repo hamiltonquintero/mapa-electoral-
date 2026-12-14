@@ -24,7 +24,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold text-gray-900 leading-tight">
-            {{ territorioActual?.nombre ?? 'Caldas' }}
+            {{ territorioActual?.nombre ?? 'Centro Sur (Caldas)' }}
           </h2>
           <p class="text-xs text-gray-500 capitalize mt-0.5">
             {{ nivelLabel }}
@@ -39,17 +39,29 @@
       </div>
     </div>
 
-    <!-- ── Tarjetas de estadísticas ───────────────────────────── -->
+    <!-- ── Tarjetas de estadísticas interactivas (Cross-Filtering tipo ArcGIS) ── -->
     <div v-if="estadisticas" class="flex-shrink-0 px-4 py-3 border-b border-gray-100 bg-gray-50/60">
+      <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+        <span>Indicadores (clic para filtrar mapa)</span>
+        <span v-if="filtros.estado || filtros.ha_votado" class="text-blue-600 font-extrabold">● Filtro activo</span>
+      </p>
       <div class="grid grid-cols-2 gap-2">
 
-        <!-- Validados -->
-        <div class="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs text-gray-500">Validados</span>
+        <!-- Validados (Clic filtra por validado) -->
+        <button
+          type="button"
+          class="bg-white rounded-xl p-2.5 border text-left transition cursor-pointer shadow-2xs"
+          :class="filtros.estado === 'validado'
+            ? 'border-emerald-500 ring-2 ring-emerald-500/25 bg-emerald-50/30'
+            : 'border-gray-100 hover:border-emerald-300'"
+          @click="toggleKpiFiltro('estado', 'validado')"
+          title="Clic para filtrar en el mapa solo simpatizantes Validados"
+        >
+          <div class="flex items-center justify-between mb-0.5">
+            <span class="text-xs font-semibold text-gray-600">Validados</span>
             <CheckCircleIcon class="w-4 h-4 text-emerald-500" />
           </div>
-          <p class="text-xl font-bold text-emerald-600">
+          <p class="text-xl font-bold text-emerald-600 leading-tight">
             {{ (estadisticas.total_validados ?? 0).toLocaleString('es-CO') }}
           </p>
           <div class="mt-1.5 h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -58,16 +70,16 @@
               :style="{ width: pctValidados + '%' }"
             />
           </div>
-          <p class="text-xs text-gray-400 mt-1">{{ pctValidados }}%</p>
-        </div>
+          <p class="text-[10px] text-gray-400 mt-1">{{ pctValidados }}% del total</p>
+        </button>
 
         <!-- Con puesto/mesa -->
-        <div class="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs text-gray-500">Ubicados</span>
+        <div class="bg-white rounded-xl p-2.5 border border-gray-100 shadow-2xs">
+          <div class="flex items-center justify-between mb-0.5">
+            <span class="text-xs font-semibold text-gray-600">Ubicados</span>
             <MapPinIcon class="w-4 h-4 text-blue-500" />
           </div>
-          <p class="text-xl font-bold text-blue-600">
+          <p class="text-xl font-bold text-blue-600 leading-tight">
             {{ ((estadisticas.total_simpatizantes ?? 0) - (estadisticas.sin_puesto ?? 0)).toLocaleString('es-CO') }}
           </p>
           <div class="mt-1.5 h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -76,31 +88,46 @@
               :style="{ width: pctUbicados + '%' }"
             />
           </div>
-          <p class="text-xs text-gray-400 mt-1">{{ pctUbicados }}% con puesto</p>
+          <p class="text-[10px] text-gray-400 mt-1">{{ pctUbicados }}% con puesto</p>
         </div>
 
-        <!-- Pendientes -->
-        <div class="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs text-gray-500">Pendientes</span>
+        <!-- Pendientes (Clic filtra por borrador) -->
+        <button
+          type="button"
+          class="bg-white rounded-xl p-2.5 border text-left transition cursor-pointer shadow-2xs"
+          :class="filtros.estado === 'borrador'
+            ? 'border-amber-500 ring-2 ring-amber-500/25 bg-amber-50/30'
+            : 'border-gray-100 hover:border-amber-300'"
+          @click="toggleKpiFiltro('estado', 'borrador')"
+          title="Clic para filtrar en el mapa simpatizantes en Borrador / Pendientes"
+        >
+          <div class="flex items-center justify-between mb-0.5">
+            <span class="text-xs font-semibold text-gray-600">Pendientes</span>
             <ClockIcon class="w-4 h-4 text-amber-500" />
           </div>
-          <p class="text-xl font-bold text-amber-600">
+          <p class="text-xl font-bold text-amber-600 leading-tight">
             {{ (estadisticas.total_pendientes ?? 0).toLocaleString('es-CO') }}
           </p>
-        </div>
+        </button>
 
-        <!-- Territorios / Puestos -->
-        <div class="bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-xs text-gray-500">{{ puestos.length ? 'Puestos' : 'Zonas' }}</span>
-            <BuildingOfficeIcon v-if="puestos.length" class="w-4 h-4 text-purple-500" />
-            <MapIcon v-else class="w-4 h-4 text-purple-500" />
+        <!-- Votaron Día D (Clic filtra por ya votaron) -->
+        <button
+          type="button"
+          class="bg-white rounded-xl p-2.5 border text-left transition cursor-pointer shadow-2xs"
+          :class="filtros.ha_votado === 'votaron'
+            ? 'border-purple-500 ring-2 ring-purple-500/25 bg-purple-50/30'
+            : 'border-gray-100 hover:border-purple-300'"
+          @click="toggleKpiFiltro('ha_votado', 'votaron')"
+          title="Clic para filtrar en el mapa quiénes ya votaron hoy (Día D)"
+        >
+          <div class="flex items-center justify-between mb-0.5">
+            <span class="text-xs font-semibold text-gray-600">Votaron (Día D)</span>
+            <span class="text-xs">🗳️</span>
           </div>
-          <p class="text-xl font-bold text-purple-600">
-            {{ puestos.length || hijos.length }}
+          <p class="text-xl font-bold text-purple-600 leading-tight">
+            {{ (estadisticas.total_votaron ?? 0).toLocaleString('es-CO') }}
           </p>
-        </div>
+        </button>
       </div>
     </div>
 
@@ -212,12 +239,24 @@
       </div>
 
       <!-- Puestos de votación -->
-      <div v-else-if="puestos.length && (!hijos.length || tabActiva === 'puestos')" class="py-1">
-        <div class="px-4 py-2 flex items-center justify-between">
-          <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Puestos de votación</p>
-          <p class="text-xs text-gray-400">{{ puestos.length }} puestos</p>
+      <div v-else-if="(puestos.length || filtros.busqueda_puesto || filtros.cobertura_puestos) && (!hijos.length || tabActiva === 'puestos')" class="py-1">
+        <div class="px-4 py-2 space-y-2">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Puestos de votación</p>
+            <p class="text-xs text-gray-400">{{ puestos.length }} puestos</p>
+          </div>
+          <!-- Buscador instantáneo de puesto sincronizado con el mapa -->
+          <div class="relative">
+            <input
+              :value="filtros.busqueda_puesto"
+              type="search"
+              placeholder="🔍 Filtrar puesto, dirección o comuna..."
+              class="w-full text-xs border border-gray-200 rounded-lg px-3 py-1.5 outline-none focus:border-blue-500 bg-gray-50/70 focus:bg-white transition"
+              @input="$emit('update-filtros', { busqueda_puesto: $event.target.value })"
+            />
+          </div>
         </div>
-        <div class="divide-y divide-gray-50">
+        <div v-if="puestosOrdenados.length" class="divide-y divide-gray-50">
           <button
             v-for="puesto in puestosOrdenados"
             :key="puesto.id"
@@ -232,7 +271,13 @@
             <div class="flex-1 min-w-0">
               <p class="text-sm font-medium text-gray-900 truncate group-hover:text-red-700">{{ puesto.nombre }}</p>
               <p class="text-xs text-gray-400 truncate">{{ puesto.direccion }}</p>
-              <p class="text-xs text-gray-400">{{ puesto.total_mesas }} mesas · Censo: {{ Number(puesto.censo_total ?? 0).toLocaleString('es-CO') }}</p>
+              <p class="text-[11px] text-gray-500 font-medium mt-0.5">
+                {{ puesto.total_mesas }} mesas · Censo: <strong>{{ Number(puesto.censo_total ?? 0).toLocaleString('es-CO') }}</strong>
+              </p>
+              <p class="text-[10px] text-gray-400">
+                👩 Mujeres: <span class="text-pink-600 font-semibold">{{ Number(puesto.mujeres ?? 0).toLocaleString('es-CO') }}</span>
+                · 👨 Hombres: <span class="text-blue-600 font-semibold">{{ Number(puesto.hombres ?? 0).toLocaleString('es-CO') }}</span>
+              </p>
             </div>
             <div class="flex items-center gap-1 flex-shrink-0">
               <span
@@ -244,6 +289,9 @@
               <ChevronRightIcon class="w-4 h-4 text-gray-300 group-hover:text-red-500 transition-colors" />
             </div>
           </button>
+        </div>
+        <div v-else class="py-10 text-center text-xs text-gray-400 px-4">
+          No hay puestos que coincidan con el filtro actual.
         </div>
       </div>
 
@@ -292,7 +340,7 @@ watch(() => props.puestos, (p) => {
 const territorioActual = computed(() => props.territorio)
 
 const breadcrumbItems = computed(() => [
-  { id: null, nombre: 'Caldas' },
+  { id: null, nombre: 'Centro Sur' },
   ...props.breadcrumb,
   ...(props.territorio ? [props.territorio] : []),
 ])
@@ -300,7 +348,7 @@ const breadcrumbItems = computed(() => [
 const nivelLabel = computed(() => {
   const tipo = props.territorio?.tipo
   const labels = {
-    departamento: 'Departamento',
+    departamento: 'Subregión Centro Sur',
     municipio:    'Municipio',
     vereda:       'Vereda',
     corregimiento:'Corregimiento',
@@ -363,5 +411,10 @@ function colorPorConteo(n) {
 function pctDeTotal(n) {
   if (!totalConteo.value) return 0
   return Math.max(3, ((n ?? 0) / totalConteo.value) * 100)
+}
+
+function toggleKpiFiltro(campo, valor) {
+  const nuevo = props.filtros?.[campo] === valor ? null : valor
+  emit('update-filtros', { [campo]: nuevo })
 }
 </script>

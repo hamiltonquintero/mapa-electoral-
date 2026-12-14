@@ -29,19 +29,35 @@
             </button>
           </div>
 
-          <!-- Totales rápidos 360° -->
-          <div class="grid grid-cols-4 gap-1.5 mt-3 text-center">
+          <!-- Población Electoral Oficial DIVIPOLE (Censo, Mujeres, Hombres) -->
+          <div class="grid grid-cols-3 gap-1.5 mt-3 text-center">
+            <div class="bg-amber-500/20 border border-amber-300/30 rounded-lg p-1.5">
+              <p class="text-sm font-black text-amber-200">{{ Number(puesto.censo_total ?? puesto.censo ?? 0).toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] text-amber-100/90 font-semibold">📋 Censo Total</p>
+            </div>
+            <div class="bg-pink-500/20 border border-pink-300/30 rounded-lg p-1.5">
+              <p class="text-sm font-black text-pink-200">{{ Number(puesto.mujeres ?? 0).toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] text-pink-100/90 font-semibold">👩 Mujeres</p>
+            </div>
+            <div class="bg-cyan-500/20 border border-cyan-300/30 rounded-lg p-1.5">
+              <p class="text-sm font-black text-cyan-200">{{ Number(puesto.hombres ?? 0).toLocaleString('es-CO') }}</p>
+              <p class="text-[10px] text-cyan-100/90 font-semibold">👨 Hombres</p>
+            </div>
+          </div>
+
+          <!-- Totales rápidos 360° (Datos Reales de Campaña) -->
+          <div class="grid grid-cols-4 gap-1.5 mt-2 text-center">
             <div class="bg-white/10 backdrop-blur-xs rounded-lg p-1.5">
               <p class="text-base font-black text-white">{{ (totalSimpatizantes).toLocaleString('es-CO') }}</p>
               <p class="text-[10px] text-blue-200">Simpatizantes</p>
             </div>
             <div class="bg-white/10 backdrop-blur-xs rounded-lg p-1.5">
-              <p class="text-base font-black text-white">{{ puesto.total_mesas ?? 0 }}</p>
-              <p class="text-[10px] text-blue-200">Mesas</p>
+              <p class="text-base font-black text-emerald-300">{{ validadosCount }}</p>
+              <p class="text-[10px] text-blue-200">Validados</p>
             </div>
             <div class="bg-white/10 backdrop-blur-xs rounded-lg p-1.5">
-              <p class="text-base font-black text-emerald-300">{{ testigosAsignados }} / {{ puesto.total_mesas ?? 0 }}</p>
-              <p class="text-[10px] text-blue-200">Testigos</p>
+              <p class="text-base font-black text-white">{{ mesasConDatos }} / {{ puesto.total_mesas ?? 0 }}</p>
+              <p class="text-[10px] text-blue-200">Mesas Activas</p>
             </div>
             <div class="bg-white/10 backdrop-blur-xs rounded-lg p-1.5">
               <p class="text-base font-black text-amber-300">{{ votosContabilizados }}</p>
@@ -52,31 +68,75 @@
           <!-- Pestañas del Puesto -->
           <div class="flex items-center gap-1 mt-3 border-t border-white/10 pt-2 text-xs">
             <button
-              class="flex-1 py-1 px-2 rounded-lg font-bold transition text-center"
+              class="flex-1 py-1 px-2 rounded-lg font-bold transition text-center cursor-pointer"
               :class="tabActiva === 'mesas' ? 'bg-white text-blue-900 shadow-sm' : 'text-blue-200 hover:bg-white/10'"
               @click="tabActiva = 'mesas'"
             >
-              📊 Mesas
+              📊 Mesas ({{ puesto.total_mesas ?? 0 }})
             </button>
             <button
-              class="flex-1 py-1 px-2 rounded-lg font-bold transition text-center"
+              class="flex-1 py-1 px-2 rounded-lg font-bold transition text-center cursor-pointer"
               :class="tabActiva === 'simpatizantes' ? 'bg-white text-blue-900 shadow-sm' : 'text-blue-200 hover:bg-white/10'"
               @click="tabActiva = 'simpatizantes'"
             >
-              👥 Día D ({{ listaSimpatizantes.length }})
+              👥 Votantes ({{ listaSimpatizantes.length }})
             </button>
             <button
-              class="flex-1 py-1 px-2 rounded-lg font-bold transition text-center"
-              :class="tabActiva === 'testigos' ? 'bg-white text-blue-900 shadow-sm' : 'text-blue-200 hover:bg-white/10'"
-              @click="tabActiva = 'testigos'"
+              class="flex-1 py-1 px-2 rounded-lg font-bold transition text-center cursor-pointer"
+              :class="tabActiva === 'mando' ? 'bg-white text-blue-900 shadow-sm' : 'text-blue-200 hover:bg-white/10'"
+              @click="tabActiva = 'mando'"
             >
-              🛡️ Testigos
+              📞 Líderes & Balance
             </button>
           </div>
         </div>
 
         <!-- ── Contenido según pestaña activa ─────────────────── -->
         <div class="flex-1 overflow-y-auto">
+
+          <!-- Banner Resumen de Balance y Contacto Rápido del Puesto -->
+          <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-700">
+                🎯 Meta Puesto: <strong>{{ metaPuesto }}</strong> · Faltan: <strong class="text-rose-600">{{ faltantesPuesto }}</strong>
+              </span>
+              <span
+                class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                :class="pctMetaPuesto >= 75 ? 'bg-emerald-100 text-emerald-800' : pctMetaPuesto >= 35 ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'"
+              >
+                {{ pctMetaPuesto >= 75 ? '🟢 Buen ritmo' : pctMetaPuesto >= 35 ? '🟡 Reforzar' : '🔴 Meter trabajo' }} ({{ pctMetaPuesto }}%)
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+              <div v-if="puesto.lider_puesto" class="truncate mr-2">
+                <span class="text-[10px] uppercase font-bold text-slate-400">👤 Jefe Puesto: </span>
+                <strong class="text-slate-900">{{ puesto.lider_puesto.nombre }}</strong>
+              </div>
+              <div v-else-if="puesto.lider_comuna" class="truncate mr-2">
+                <span class="text-[10px] uppercase font-bold text-slate-400">👤 Líder Comuna: </span>
+                <strong class="text-slate-800">{{ puesto.lider_comuna.nombre }}</strong>
+              </div>
+              <span v-else class="text-[11px] font-bold text-rose-600">⚠️ Puesto sin jefe asignado</span>
+
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <a
+                  v-if="puesto.lider_puesto || puesto.lider_comuna"
+                  :href="`tel:${(puesto.lider_puesto || puesto.lider_comuna).telefono}`"
+                  class="px-2 py-0.5 rounded bg-blue-600 text-white font-bold text-[10px]"
+                >
+                  📞 {{ (puesto.lider_puesto || puesto.lider_comuna).telefono }}
+                </a>
+                <button
+                  type="button"
+                  class="px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-[10px] cursor-pointer"
+                  @click="tabActiva = 'mando'"
+                >
+                  {{ puesto.lider_puesto ? 'Ver Mando' : '➕ Asignar' }}
+                </button>
+              </div>
+            </div>
+          </div>
 
           <!-- 1. PESTAÑA: DESGLOSE DE MESAS -->
           <div v-if="tabActiva === 'mesas'">
@@ -98,12 +158,17 @@
               <p class="text-sm text-gray-400">Cargando mesas…</p>
             </div>
 
-            <!-- Tabla de mesas -->
-            <div v-else-if="mesas.length" class="p-5 space-y-3">
-              <div
+            <!-- Tabla de mesas interactivas (clic para ver simpatizantes de la mesa) -->
+            <div v-else-if="mesas.length" class="p-5 space-y-2.5">
+              <p class="text-[11px] text-gray-400 mb-1">
+                💡 Haz clic en cualquier mesa para gestionar sus votantes o registrar uno nuevo en esa mesa:
+              </p>
+              <button
                 v-for="m in mesasOrdenadas"
                 :key="m.mesa"
-                class="group border border-gray-100 hover:border-blue-200 p-2.5 rounded-xl transition hover:shadow-xs"
+                type="button"
+                class="w-full text-left group border border-gray-100 hover:border-blue-300 hover:bg-blue-50/40 p-2.5 rounded-xl transition hover:shadow-xs cursor-pointer"
+                @click="seleccionarMesa(m.mesa)"
               >
                 <div class="flex items-center justify-between mb-1.5">
                   <div class="flex items-center gap-2">
@@ -113,14 +178,17 @@
                     >
                       {{ m.mesa }}
                     </span>
-                    <span class="text-xs font-bold text-gray-800">Mesa {{ m.mesa }}</span>
+                    <span class="text-xs font-bold text-gray-800 group-hover:text-blue-700">Mesa {{ m.mesa }}</span>
                   </div>
-                  <span
-                    class="text-xs font-black"
-                    :class="m.total > 0 ? 'text-blue-700' : 'text-gray-300'"
-                  >
-                    {{ m.total }} simpatizantes
-                  </span>
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="text-xs font-black"
+                      :class="m.total > 0 ? 'text-blue-700' : 'text-gray-300'"
+                    >
+                      {{ m.total }} simpatizantes
+                    </span>
+                    <span class="text-xs text-gray-300 group-hover:text-blue-600 font-bold">→</span>
+                  </div>
                 </div>
 
                 <div class="h-1.5 bg-gray-100 rounded-full overflow-hidden">
@@ -130,7 +198,7 @@
                     :style="{ width: Math.max(pctMesa(m.total), m.total > 0 ? 5 : 0) + '%' }"
                   />
                 </div>
-              </div>
+              </button>
             </div>
 
             <div v-else class="py-12 text-center text-gray-400 text-sm">
@@ -153,28 +221,37 @@
               </div>
             </div>
 
-            <!-- Filtros Rápidos Día D -->
-            <div class="flex items-center gap-1 text-[11px]">
+            <!-- Filtros Rápidos Día D + Filtro de Mesa Activa -->
+            <div class="flex flex-wrap items-center gap-1 text-[11px]">
               <button
-                class="px-2.5 py-1 rounded-full font-bold transition"
+                v-if="mesaFiltro"
+                class="px-2.5 py-1 rounded-full font-bold bg-indigo-600 text-white flex items-center gap-1 cursor-pointer"
+                @click="mesaFiltro = null"
+                title="Quitar filtro de mesa"
+              >
+                <span>Mesa {{ mesaFiltro }}</span>
+                <span>✕</span>
+              </button>
+              <button
+                class="px-2.5 py-1 rounded-full font-bold transition cursor-pointer"
                 :class="filtroVoto === 'todos' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
                 @click="filtroVoto = 'todos'"
               >
-                Todos ({{ listaSimpatizantes.length }})
+                Todos ({{ listaBasePorMesa.length }})
               </button>
               <button
-                class="px-2.5 py-1 rounded-full font-bold transition"
+                class="px-2.5 py-1 rounded-full font-bold transition cursor-pointer"
                 :class="filtroVoto === 'votaron' ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
                 @click="filtroVoto = 'votaron'"
               >
-                ✅ Votaron ({{ votosContabilizados }})
+                ✅ Votaron ({{ listaBasePorMesa.filter(s => s.ha_votado).length }})
               </button>
               <button
-                class="px-2.5 py-1 rounded-full font-bold transition"
+                class="px-2.5 py-1 rounded-full font-bold transition cursor-pointer"
                 :class="filtroVoto === 'pendientes' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'"
                 @click="filtroVoto = 'pendientes'"
               >
-                ⏳ Pendientes ({{ listaSimpatizantes.length - votosContabilizados }})
+                ⏳ Pendientes ({{ listaBasePorMesa.filter(s => !s.ha_votado).length }})
               </button>
             </div>
 
@@ -203,8 +280,18 @@
                   </p>
                 </div>
 
-                <!-- Acciones: WhatsApp y Marcar Voto -->
+                <!-- Acciones: Validar, WhatsApp y Marcar Voto -->
                 <div class="flex items-center gap-1.5 flex-shrink-0">
+                  <!-- Botón Validar Rápido si está pendiente -->
+                  <button
+                    v-if="s.estado !== 'validado'"
+                    class="px-2 py-1 rounded-full text-[10px] font-bold bg-amber-50 hover:bg-emerald-100 text-amber-800 hover:text-emerald-800 border border-amber-200 transition cursor-pointer"
+                    @click="validarSimpatizanteRapido(s)"
+                    title="Marcar simpatizante como Validado"
+                  >
+                    ✓ Validar
+                  </button>
+
                   <!-- Botón WhatsApp -->
                   <a
                     v-if="s.telefono"
@@ -218,7 +305,7 @@
 
                   <!-- Botón Marcar Voto (Día D) -->
                   <button
-                    class="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1"
+                    class="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
                     :class="s.ha_votado ? 'bg-emerald-100 text-emerald-800 border border-emerald-200' : 'bg-gray-100 hover:bg-emerald-50 text-gray-700 hover:text-emerald-700 border border-gray-200'"
                     @click="alternarVoto(s)"
                     title="Alternar estado de voto"
@@ -235,44 +322,133 @@
             </div>
           </div>
 
-          <!-- 3. PESTAÑA: TESTIGOS ELECTORALES -->
-          <div v-else-if="tabActiva === 'testigos'" class="p-5 space-y-4">
-            <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
-              <p class="text-xs font-bold text-blue-900 mb-0.5">🛡️ Cobertura de Testigos Electorales</p>
-              <p class="text-xs text-blue-700">
-                Se requiere 1 testigo electoral por cada mesa de votación para custodiar el preconteo y formulario E-14.
-              </p>
-              <div class="mt-2 flex items-center justify-between text-xs font-bold text-blue-900">
-                <span>{{ testigosAsignados }} de {{ puesto.total_mesas ?? 0 }} mesas asignadas</span>
-                <span>{{ Math.round((testigosAsignados / (puesto.total_mesas || 1)) * 100) }}%</span>
+          <!-- 3. PESTAÑA: CADENA DE MANDO Y BALANCE DEL PUESTO -->
+          <div v-else-if="tabActiva === 'mando'" class="p-5 space-y-4 text-xs">
+            <!-- Balance Detallado Censo vs BD -->
+            <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-2.5">
+              <h4 class="font-black text-slate-900 uppercase tracking-wider text-[11px]">
+                📊 Balance Electoral del Puesto
+              </h4>
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-pink-50 border border-pink-200 rounded-lg p-2">
+                  <p class="text-[10px] text-pink-700 font-bold uppercase">👩 Mujeres</p>
+                  <p class="text-sm font-black text-pink-900 font-mono mt-0.5">{{ Number(puesto.mujeres ?? 0).toLocaleString('es-CO') }}</p>
+                </div>
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-2">
+                  <p class="text-[10px] text-blue-700 font-bold uppercase">👨 Hombres</p>
+                  <p class="text-sm font-black text-blue-900 font-mono mt-0.5">{{ Number(puesto.hombres ?? 0).toLocaleString('es-CO') }}</p>
+                </div>
+                <div class="bg-amber-50 border border-amber-200 rounded-lg p-2">
+                  <p class="text-[10px] text-amber-800 font-bold uppercase">📋 Total Censo</p>
+                  <p class="text-sm font-black text-slate-900 font-mono mt-0.5">{{ Number(puesto.censo_total ?? 0).toLocaleString('es-CO') }}</p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="bg-white p-2.5 rounded-lg border border-slate-200">
+                  <p class="text-[10px] text-blue-600 font-bold uppercase">En Nuestra BD</p>
+                  <p class="text-base font-black text-blue-900 font-mono">{{ totalSimpatizantes }} simpatizantes</p>
+                </div>
+                <div class="bg-rose-50/70 p-2.5 rounded-lg border border-rose-200">
+                  <p class="text-[10px] text-rose-700 font-bold uppercase">Meta ({{ metaPuesto }})</p>
+                  <p class="text-base font-black text-rose-700 font-mono">Faltan {{ faltantesPuesto }}</p>
+                </div>
               </div>
             </div>
 
-            <!-- Lista de mesas y asignación de testigo -->
-            <div class="space-y-2">
-              <div
-                v-for="i in (puesto.total_mesas || 5)"
-                :key="'testigo-mesa-' + i"
-                class="flex items-center justify-between p-2.5 rounded-xl border border-gray-100 bg-white text-xs"
-              >
-                <div class="flex items-center gap-2">
-                  <span class="w-6 h-6 rounded-md bg-gray-100 text-gray-700 font-bold flex items-center justify-center">
-                    {{ i }}
+            <!-- Cadena de Mando para Llamar -->
+            <div class="space-y-2.5">
+              <h4 class="font-black text-slate-900 uppercase tracking-wider text-[11px]">
+                📞 ¿A quién llamar por este sector?
+              </h4>
+
+              <!-- 1. Coordinador Municipal -->
+              <div v-if="puesto.lider_municipio" class="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
+                <div>
+                  <span class="text-[10px] font-bold uppercase text-slate-400 block">🏛️ Coordinador Municipal ({{ puesto.municipio }})</span>
+                  <p class="font-black text-slate-900">{{ puesto.lider_municipio.nombre }}</p>
+                  <p class="text-[11px] font-mono text-slate-600">📞 {{ puesto.lider_municipio.telefono }}</p>
+                </div>
+                <a
+                  :href="`tel:${puesto.lider_municipio.telefono}`"
+                  class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]"
+                >
+                  📞 Llamar
+                </a>
+              </div>
+
+              <!-- 2. Líder de Comuna / Zona -->
+              <div v-if="puesto.lider_comuna" class="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between">
+                <div>
+                  <span class="text-[10px] font-bold uppercase text-slate-400 block">🏘️ Líder Comuna ({{ puesto.comuna }})</span>
+                  <p class="font-black text-slate-900">{{ puesto.lider_comuna.nombre }}</p>
+                  <p class="text-[11px] font-mono text-slate-600">📞 {{ puesto.lider_comuna.telefono }}</p>
+                </div>
+                <a
+                  :href="`tel:${puesto.lider_comuna.telefono}`"
+                  class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]"
+                >
+                  📞 Llamar
+                </a>
+              </div>
+
+              <!-- 3. Jefe Directo del Puesto (Formulario Rápido para Asignar o Cambiar) -->
+              <form class="p-3.5 rounded-xl border border-blue-200 bg-blue-50/40 space-y-2.5" @submit.prevent="guardarJefePuestoRapido">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-black uppercase text-blue-700">
+                    📍 Jefe Directo de este Puesto de Votación
                   </span>
+                  <span v-if="guardadoExito" class="text-[10px] font-bold text-emerald-700">✓ Guardado</span>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Nombre del Líder / Jefe del Puesto *</label>
+                  <input
+                    v-model="formLider.nombre"
+                    type="text"
+                    placeholder="Nombre y apellidos del responsable..."
+                    class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-slate-900 outline-none focus:border-blue-500"
+                    required
+                  />
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
                   <div>
-                    <p class="font-bold text-gray-800">Mesa {{ i }}</p>
-                    <p class="text-[10px] text-gray-400">
-                      {{ i <= testigosAsignados ? 'Testigo asignado' : 'Vacante pendiente' }}
-                    </p>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Teléfono / WhatsApp *</label>
+                    <input
+                      v-model="formLider.telefono"
+                      type="text"
+                      placeholder="Ej. 3104528910"
+                      class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-slate-900 outline-none focus:border-blue-500"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-bold text-slate-700 mb-0.5">Meta Votos Puesto</label>
+                    <input
+                      v-model.number="formLider.meta_votos"
+                      type="number"
+                      min="1"
+                      class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-blue-800 outline-none focus:border-blue-500"
+                    />
                   </div>
                 </div>
-                <span
-                  class="px-2 py-0.5 rounded-full text-[10px] font-bold"
-                  :class="i <= testigosAsignados ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
-                >
-                  {{ i <= testigosAsignados ? '✓ Asignado' : '⚠️ Vacante' }}
-                </span>
-              </div>
+
+                <div class="flex items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-1.5 px-3 rounded-lg transition cursor-pointer"
+                  >
+                    💾 Guardar Jefe de Puesto
+                  </button>
+                  <button
+                    type="button"
+                    class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-1.5 px-3 rounded-lg transition cursor-pointer"
+                    @click="$router.push('/estructura-mando')"
+                  >
+                    Directorio Completo →
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
 
@@ -282,19 +458,30 @@
         <div class="flex-shrink-0 px-4 py-3 border-t border-gray-100 bg-gray-50 flex items-center gap-2">
           <!-- Botón Imprimir Planilla Día D -->
           <button
-            class="flex-1 text-xs text-gray-700 hover:text-blue-900 bg-white hover:bg-gray-100 font-bold py-2 px-3 rounded-lg border border-gray-200 transition flex items-center justify-center gap-1.5 shadow-2xs"
+            class="text-xs text-gray-700 hover:text-blue-900 bg-white hover:bg-gray-100 font-bold py-2 px-2.5 rounded-lg border border-gray-200 transition flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
             @click="imprimirPlanilla"
+            title="Imprimir planilla para testigos"
           >
             <span>🖨️</span>
-            <span>Planilla Día D</span>
+            <span>Planilla</span>
           </button>
 
+          <!-- Botón Ver Panel Completo -->
           <button
-            class="flex-1 text-xs text-white bg-blue-600 hover:bg-blue-700 font-bold py-2 px-3 rounded-lg transition flex items-center justify-center gap-1.5 shadow-xs"
-            @click="$emit('ver-simpatizantes', { puesto, mesa: null })"
+            class="flex-1 text-xs text-blue-700 bg-blue-50 hover:bg-blue-100 font-bold py-2 px-2.5 rounded-lg border border-blue-200 transition flex items-center justify-center gap-1 cursor-pointer"
+            @click="$emit('ver-simpatizantes', { puesto, mesa: mesaFiltro })"
           >
             <span>👥</span>
-            <span>Ver Simpatizantes</span>
+            <span>Listado{{ mesaFiltro ? ` (M.${mesaFiltro})` : '' }}</span>
+          </button>
+
+          <!-- Botón Registrar Nuevo en este Puesto -->
+          <button
+            class="flex-1 text-xs text-white bg-emerald-600 hover:bg-emerald-700 font-bold py-2 px-2.5 rounded-lg transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+            @click="$emit('nuevo-simpatizante', { territorio_id: puesto.territorio_id ?? territorioId, puesto_id: puesto.id, mesa: mesaFiltro })"
+          >
+            <span>➕</span>
+            <span>Nuevo Aquí</span>
           </button>
         </div>
 
@@ -304,23 +491,69 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { estadisticasService } from '@/services/estadisticasService'
+import { useMapaStore } from '@/stores/mapa'
 import api from '@/services/api'
 
-const props = defineProps({
-  puesto:  { type: Object, required: true },
-  filtros: { type: Object, default: () => ({}) },
-})
-defineEmits(['close', 'ver-simpatizantes'])
+const mapa = useMapaStore()
 
-const tabActiva             = ref('mesas') // 'mesas' | 'simpatizantes' | 'testigos'
+const props = defineProps({
+  puesto:       { type: Object, required: true },
+  territorioId: { type: [Number, String], default: null },
+  filtros:      { type: Object, default: () => ({}) },
+})
+defineEmits(['close', 'ver-simpatizantes', 'nuevo-simpatizante'])
+
+const tabActiva             = ref('mesas') // 'mesas' | 'simpatizantes' | 'mando'
 const mesas                 = ref([])
 const loadingMesas          = ref(false)
 const listaSimpatizantes    = ref([])
 const loadingSimpatizantes = ref(false)
 const filtroVoto            = ref('todos') // 'todos' | 'votaron' | 'pendientes'
+const mesaFiltro            = ref(null)
+const guardadoExito         = ref(false)
+
+const formLider = reactive({
+  id: props.puesto.lider_puesto?.id ?? null,
+  nombre: props.puesto.lider_puesto?.nombre ?? '',
+  telefono: props.puesto.lider_puesto?.telefono ?? '',
+  meta_votos: props.puesto.meta_votos ?? Math.max(15, (props.puesto.total_mesas || 1) * 10),
+})
+
+const metaPuesto = computed(() => Number(formLider.meta_votos || props.puesto.meta_votos || Math.max(15, (props.puesto.total_mesas || 1) * 10)))
+const faltantesPuesto = computed(() => Math.max(0, metaPuesto.value - totalSimpatizantes.value))
+const pctMetaPuesto = computed(() => metaPuesto.value > 0 ? Math.min(100, Math.round((totalSimpatizantes.value / metaPuesto.value) * 100)) : 0)
+
+async function guardarJefePuestoRapido() {
+  try {
+    const payload = {
+      nivel: 'puesto',
+      municipio: props.puesto.municipio || 'MANIZALES',
+      territorio_id: props.puesto.territorio_id,
+      comuna: props.puesto.comuna,
+      puesto_id: props.puesto.id,
+      nombre: formLider.nombre,
+      telefono: formLider.telefono,
+      cargo: 'Jefe de Puesto de Votación',
+      meta_votos: formLider.meta_votos,
+    }
+    if (formLider.id) {
+      const { data } = await api.put(`/responsables/${formLider.id}`, payload)
+      props.puesto.lider_puesto = data.data
+    } else {
+      const { data } = await api.post('/responsables', payload)
+      formLider.id = data.data.id
+      props.puesto.lider_puesto = data.data
+    }
+    guardadoExito.value = true
+    setTimeout(() => { guardadoExito.value = false }, 2500)
+    mapa.cargarPuestos(mapa.territorioActual?.id ?? null)
+  } catch (e) {
+    console.error('Error guardando jefe de puesto', e)
+  }
+}
 
 /* ── Cargar Desglose por Mesa ── */
 onMounted(async () => {
@@ -376,9 +609,8 @@ const pctCobertura       = computed(() => {
   return Math.round((mesasConDatos.value / total) * 100)
 })
 
-const testigosAsignados = computed(() => {
-  const total = props.puesto.total_mesas || 5
-  return Math.min(total, Math.max(1, Math.ceil(total * 0.75)))
+const validadosCount = computed(() => {
+  return listaSimpatizantes.value.filter(s => s.estado === 'validado').length
 })
 
 const votosContabilizados = computed(() => {
@@ -390,15 +622,34 @@ const pctVotaron = computed(() => {
   return Math.round((votosContabilizados.value / listaSimpatizantes.value.length) * 100)
 })
 
+const listaBasePorMesa = computed(() => {
+  if (!mesaFiltro.value) return listaSimpatizantes.value
+  return listaSimpatizantes.value.filter(s => Number(s.mesa) === Number(mesaFiltro.value))
+})
+
 const simpatizantesFiltrados = computed(() => {
   if (filtroVoto.value === 'votaron') {
-    return listaSimpatizantes.value.filter(s => s.ha_votado)
+    return listaBasePorMesa.value.filter(s => s.ha_votado)
   }
   if (filtroVoto.value === 'pendientes') {
-    return listaSimpatizantes.value.filter(s => !s.ha_votado)
+    return listaBasePorMesa.value.filter(s => !s.ha_votado)
   }
-  return listaSimpatizantes.value
+  return listaBasePorMesa.value
 })
+
+function seleccionarMesa(numeroMesa) {
+  mesaFiltro.value = numeroMesa
+  tabActiva.value  = 'simpatizantes'
+}
+
+async function validarSimpatizanteRapido(s) {
+  try {
+    await api.post(`/simpatizantes/${s.id}/cambiar-estado`, { estado: 'validado' })
+    s.estado = 'validado'
+  } catch (e) {
+    console.error('Error al validar simpatizante', e)
+  }
+}
 
 function pctMesa(t) {
   return Math.round((t / maxMesa.value) * 100)

@@ -367,8 +367,7 @@ class AuditoriaController extends Controller
 
         $query->orderBy('creado_en', 'desc');
 
-        // Limitar a 50,000 registros máximo para evitar timeout
-        $eventos = $query->limit(50000)->get();
+        $totalRegistros = (clone $query)->count();
 
         // Registrar la exportación en auditoría
         Auditoria::registrar(
@@ -377,83 +376,62 @@ class AuditoriaController extends Controller
             null,
             [
                 'motivo' => $request->motivo,
-                'total_registros' => $eventos->count(),
+                'total_registros' => $totalRegistros,
                 'filtros' => $request->only(['user_id', 'accion', 'entidad', 'desde', 'hasta']),
             ]
         );
 
-        // Generar CSV
         $incluirDetalle = $request->get('incluir_detalle', false);
-        $csv = $this->generarCsv($eventos, $incluirDetalle);
-
         $filename = 'auditoria_' . Carbon::now()->format('Y-m-d_His') . '.csv';
+        $exportUser = auth()->user()->name;
+        $now = Carbon::now();
 
-        return Response::make($csv, 200, [
-            'Content-Type' => 'text/csv',
-            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-            'X-Export-Count' => $eventos->count(),
-            'X-Export-User' => auth()->user()->name,
-            'X-Export-Date' => Carbon::now()->toIso8601String(),
-        ]);
-    }
+        // Streaming con chunk para no cargar 50k registros en memoria
+        return response()->stream(function () use ($query, $incluirDetalle, $exportUser) {
+            $output = fopen('php://output', 'w');
 
-    /**
-     * Generar contenido CSV de eventos de auditoría.
-     */
-    private function generarCsv($eventos, bool $incluirDetalle): string
-    {
-        $output = fopen('php://temp', 'r+');
+            // BOM UTF-8
+            fwrite($output, "\xEF\xBB\xBF");
 
-        // Encabezados
-        $headers = [
-            'ID',
-            'Fecha/Hora',
-            'Usuario ID',
-            'Usuario Nombre',
-            'Usuario Email',
-            'Rol',
-            'Acción',
-            'Entidad',
-            'Entidad ID',
-            'IP',
-            'User Agent',
-        ];
-
-        if ($incluirDetalle) {
-            $headers[] = 'Detalle (JSON)';
-        }
-
-        fputcsv($output, $headers);
-
-        // Datos
-        foreach ($eventos as $evento) {
-            $row = [
-                $evento->id,
-                $evento->creado_en->format('Y-m-d H:i:s'),
-                $evento->user_id,
-                $evento->user?->name ?? 'N/A',
-                $evento->user?->email ?? 'N/A',
-                $evento->rol,
-                $evento->accion,
-                $evento->entidad,
-                $evento->entidad_id,
-                $evento->ip,
-                $evento->user_agent,
+            $headers = [
+                'ID', 'Fecha/Hora', 'Usuario ID', 'Usuario Nombre',
+                'Usuario Email', 'Rol', 'Acción', 'Entidad', 'Entidad ID',
+                'IP', 'User Agent',
             ];
-
             if ($incluirDetalle) {
-                $row[] = json_encode($evento->detalle, JSON_UNESCAPED_UNICODE);
+                $headers[] = 'Detalle (JSON)';
             }
+            fputcsv($output, $headers);
 
-            fputcsv($output, $row);
-        }
+            $query->chunk(500, function ($eventos) use ($output, $incluirDetalle) {
+                foreach ($eventos as $evento) {
+                    $row = [
+                        $evento->id,
+                        $evento->creado_en->format('Y-m-d H:i:s'),
+                        $evento->user_id,
+                        $evento->user?->name ?? 'N/A',
+                        $evento->user?->email ?? 'N/A',
+                        $evento->rol,
+                        $evento->accion,
+                        $evento->entidad,
+                        $evento->entidad_id,
+                        $evento->ip,
+                        $evento->user_agent,
+                    ];
+                    if ($incluirDetalle) {
+                        $row[] = json_encode($evento->detalle, JSON_UNESCAPED_UNICODE);
+                    }
+                    fputcsv($output, $row);
+                }
+            });
 
-        rewind($output);
-        $csv = stream_get_contents($output);
-        fclose($output);
-
-        // Agregar BOM para UTF-8 (necesario para Excel)
-        return "\xEF\xBB\xBF" . $csv;
+            fclose($output);
+        }, 200, [
+            'Content-Type'        => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'X-Export-User'       => $exportUser,
+            'X-Export-Date'       => $now->toIso8601String(),
+        ]);
     }
 
     /**
@@ -509,9 +487,10 @@ class AuditoriaController extends Controller
         }
 
         // 3. Supresiones de datos
-        $supresiones = Auditoria::where('accion', 'LIKE', '%eliminado%')
-            ->orWhere('accion', 'LIKE', '%supresion%')
-            ->where('creado_en', '>=', $desde)
+        $supresiones = Auditoria::where(function ($q) use ($desde) {
+            $q->where('accion', 'LIKE', '%eliminado%')
+              ->orWhere('accion', 'LIKE', '%supresion%');
+        })->where('creado_en', '>=', $desde)
             ->with('user:id,name,email')
             ->get();
 
@@ -525,9 +504,10 @@ class AuditoriaController extends Controller
         }
 
         // 4. Cambios de roles o permisos
-        $cambiosPermisos = Auditoria::where('accion', 'LIKE', '%rol%')
-            ->orWhere('accion', 'LIKE', '%permiso%')
-            ->where('creado_en', '>=', $desde)
+        $cambiosPermisos = Auditoria::where(function ($q) use ($desde) {
+            $q->where('accion', 'LIKE', '%rol%')
+              ->orWhere('accion', 'LIKE', '%permiso%');
+        })->where('creado_en', '>=', $desde)
             ->with('user:id,name,email')
             ->get();
 

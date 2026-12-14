@@ -44,8 +44,21 @@ class PuestoVotacionSeeder extends Seeder
 
         $regex = "/\('CALDAS',\s*'([^']+)',\s*'([^']+)',\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*([^,]+),\s*('[^']*'|NULL),\s*(-?[\d.]+),\s*(-?[\d.]+)\)/i";
 
+        // Extraer los 137 códigos oficiales (dd-mm-zz-pp) de Centro Sur desde caldas_divipole.txt si existe
+        $codigosOficiales = [];
+        $divipoleTxtPath = base_path('../caldas_divipole.txt');
+        if (file_exists($divipoleTxtPath)) {
+            $lineasTxt = file($divipoleTxtPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+            foreach ($lineasTxt as $linea) {
+                if (preg_match('/^(09)\s+(001|034|076|082|130)\s+(\d{2})\s+(\d{2})\s+CALDAS/', trim($linea), $cm)) {
+                    $codigosOficiales[] = "{$cm[1]}-{$cm[2]}-{$cm[3]}-{$cm[4]}";
+                }
+            }
+        }
+
         $puestosAInsertar = [];
         $contador = 0;
+        $idxCentroSur = 0;
 
         foreach ($archivos as $archivo) {
             if (!file_exists($archivo)) {
@@ -70,9 +83,16 @@ class PuestoVotacionSeeder extends Seeder
                     $longitud     = (float) $m[10];
 
                     $muniNorm = $normalizar($municipioRaw);
-                    $territorioId = $muniIdMap[$muniNorm] ?? $caldasId;
 
-                    $codigo = sprintf("PV-CAL-%03d", $contador);
+                    // Filtrar exclusivamente los 5 municipios de Centro Sur
+                    if (!isset($muniIdMap[$muniNorm])) {
+                        continue;
+                    }
+
+                    $territorioId = $muniIdMap[$muniNorm];
+
+                    $codigo = $codigosOficiales[$idxCentroSur] ?? sprintf("09-CS-%03d", $idxCentroSur + 1);
+                    $idxCentroSur++;
 
                     $puestosAInsertar[] = [
                         'territorio_id'        => $territorioId,
@@ -104,7 +124,7 @@ class PuestoVotacionSeeder extends Seeder
 
         $total = DB::table('puestos_votacion')->count();
         if ($this->command) {
-            $this->command->info("✓ Sincronizados con éxito {$total} puestos de votación en todos los 27 municipios de Caldas.");
+            $this->command->info("✓ Sincronizados con éxito {$total} puestos de votación en los 5 municipios de Centro Sur.");
         }
     }
 }

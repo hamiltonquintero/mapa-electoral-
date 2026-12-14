@@ -28,18 +28,6 @@
             <p v-if="error" class="mt-1 text-xs text-red-600">{{ error }}</p>
           </div>
 
-          <p class="text-xs text-gray-500 mt-3">
-            ¿No tienes acceso a tu app? Usa un
-            <button type="button" class="text-primary-600 underline" @click="useRecovery = !useRecovery">
-              código de recuperación
-            </button>
-          </p>
-
-          <div v-if="useRecovery" class="mt-3">
-            <label class="label">Código de recuperación</label>
-            <input v-model="recoveryCode" type="text" class="input font-mono" placeholder="xxxx-xxxx-xxxx" />
-          </div>
-
           <button type="submit" class="btn-primary w-full mt-5" :disabled="loading">
             <LoadingSpinner v-if="loading" size="sm" />
             <span>{{ loading ? 'Verificando…' : 'Verificar' }}</span>
@@ -65,11 +53,9 @@ const router = useRouter()
 const route  = useRoute()
 const auth   = useAuthStore()
 
-const code         = ref('')
-const recoveryCode = ref('')
-const useRecovery  = ref(false)
-const loading      = ref(false)
-const error        = ref('')
+const code     = ref('')
+const loading  = ref(false)
+const error    = ref('')
 
 const tempToken = route.query.temp
 
@@ -77,12 +63,11 @@ async function handleVerify() {
   if (loading.value) return
   error.value = ''
 
-  const c = useRecovery.value ? recoveryCode.value : code.value
-  if (!c) { error.value = 'Ingresa el código'; return }
+  if (!code.value) { error.value = 'Ingresa el código'; return }
 
   loading.value = true
   try {
-    await auth.verify2fa(c, tempToken)
+    await auth.verify2fa(code.value, tempToken)
     const redirect = route.query.redirect
     router.push(redirect ? String(redirect) : '/mapa')
   } catch (e) {

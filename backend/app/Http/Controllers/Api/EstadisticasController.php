@@ -37,37 +37,74 @@ class EstadisticasController extends Controller
         }
 
         // Verificar acceso
-        if (!$request->user()->hasAccessToCampana($campanaId)) {
+        if (!$request->user()->hasRole('Superadministrador') && !$request->user()->hasAccessToCampana($campanaId)) {
             return response()->json(['data' => $this->_emptyStats()]);
         }
 
-        $total      = DB::table('simpatizantes')->where('campana_id', $campanaId)->whereNull('deleted_at')->count();
-        $validados  = DB::table('simpatizantes')->where('campana_id', $campanaId)->where('estado', 'validado')->whereNull('deleted_at')->count();
-        $pendientes = DB::table('simpatizantes')->where('campana_id', $campanaId)->where('estado', 'borrador')->whereNull('deleted_at')->count();
-        $sinPuesto  = DB::table('simpatizantes')->where('campana_id', $campanaId)->whereNull('puesto_id')->whereNull('deleted_at')->count();
-        $sinMesa    = DB::table('simpatizantes')->where('campana_id', $campanaId)->whereNull('mesa')->whereNull('deleted_at')->count();
-        $sinFormulario = DB::table('simpatizantes')->where('campana_id', $campanaId)->whereNull('formulario_id')->whereNull('deleted_at')->count();
-
-        $totalTerritorios = DB::table('simpatizantes')
+        $baseQuery = DB::table('simpatizantes')
             ->where('campana_id', $campanaId)
-            ->whereNull('deleted_at')
+            ->whereNull('deleted_at');
+
+        if (!$request->user()->hasRole('Superadministrador')) {
+            $accesibles = $request->user()->getAccessibleTerritoryIds();
+            $baseQuery->whereIn('territorio_id', $accesibles);
+        }
+
+        if ($request->filled('estado')) {
+            $baseQuery->where('estado', $request->input('estado'));
+        }
+
+        if ($request->filled('ha_votado')) {
+            $hv = $request->input('ha_votado');
+            $val = ($hv === 'votaron' || $hv === '1' || $hv === 1 || $hv === true) ? 1 : 0;
+            $baseQuery->where('ha_votado', $val);
+        }
+
+        if ($request->filled('sin_puesto') && $request->boolean('sin_puesto')) {
+            $baseQuery->whereNull('puesto_id');
+        }
+
+        $total          = (clone $baseQuery)->count();
+        $validados      = (clone $baseQuery)->where('estado', 'validado')->count();
+        $pendientes     = (clone $baseQuery)->where('estado', '!=', 'validado')->count();
+        $sinPuesto      = (clone $baseQuery)->whereNull('puesto_id')->count();
+        $sinMesa        = (clone $baseQuery)->whereNull('mesa')->count();
+        $sinFormulario  = (clone $baseQuery)->whereNull('formulario_id')->count();
+        $totalVotaron   = (clone $baseQuery)->where('ha_votado', 1)->count();
+
+        $totalTerritorios = (clone $baseQuery)
             ->distinct('territorio_id')
             ->count('territorio_id');
 
-        $totalPuestos = DB::table('simpatizantes')
-            ->where('campana_id', $campanaId)
-            ->whereNull('deleted_at')
+        $totalPuestos = (clone $baseQuery)
             ->whereNotNull('puesto_id')
             ->distinct('puesto_id')
             ->count('puesto_id');
+
+        $puestosQuery = DB::table('puestos_votacion');
+        if (!$request->user()->hasRole('Superadministrador')) {
+            $puestosQuery->whereIn('territorio_id', $accesibles ?? []);
+        }
+        $censoRow = $puestosQuery->selectRaw('
+            COUNT(*) as total_puestos_catalogo,
+            COALESCE(SUM(total_mesas), 0) as total_mesas_catalogo,
+            COALESCE(SUM(mujeres), 0) as total_mujeres,
+            COALESCE(SUM(hombres), 0) as total_hombres,
+            COALESCE(SUM(censo_total), 0) as total_censo
+        ')->first();
 
         return response()->json([
             'data' => [
                 'total_simpatizantes'       => $total,
                 'total_validados'           => $validados,
                 'total_pendientes'          => $pendientes,
+                'total_votaron'             => $totalVotaron,
                 'total_territorios'         => $totalTerritorios,
-                'total_puestos'             => $totalPuestos,
+                'total_puestos'             => (int) ($censoRow->total_puestos_catalogo ?? $totalPuestos),
+                'total_mesas'               => (int) ($censoRow->total_mesas_catalogo ?? 0),
+                'total_mujeres'             => (int) ($censoRow->total_mujeres ?? 0),
+                'total_hombres'             => (int) ($censoRow->total_hombres ?? 0),
+                'total_censo'               => (int) ($censoRow->total_censo ?? 0),
                 'sin_puesto'                => $sinPuesto,
                 'sin_mesa'                  => $sinMesa,
                 'sin_formulario'            => $sinFormulario,

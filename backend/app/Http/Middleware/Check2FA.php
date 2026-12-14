@@ -6,34 +6,23 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Middleware de verificación 2FA.
+ *
+ * Con el nuevo flujo basado en token temporal (no sesión PHP), el token
+ * Sanctum SOLO se emite tras completar la verificación 2FA exitosamente.
+ * Por lo tanto, si el request llega aquí con un token válido, ya pasó el 2FA.
+ *
+ * Este middleware queda como punto de extensión futuro (ej: verificar
+ * flag en la BD si se quiere forzar re-verificación periódica).
+ */
 class Check2FA
 {
-    /**
-     * Handle an incoming request.
-     *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
-     */
     public function handle(Request $request, Closure $next): Response
     {
-        $user = $request->user();
-
-        if (!$user) {
-            return response()->json([
-                'message' => 'No autenticado',
-            ], 401);
-        }
-
-        // Si el usuario tiene 2FA habilitado
-        if ($user->google2fa_enabled) {
-            // Verificar si ya pasó la verificación 2FA en esta sesión
-            if (!session('2fa_verified')) {
-                return response()->json([
-                    'message' => 'Se requiere verificación 2FA',
-                    'requires_2fa' => true,
-                ], 403);
-            }
-        }
-
+        // El token Sanctum solo existe si el usuario completó el login
+        // (incluyendo 2FA si lo tiene habilitado). No se necesita verificar
+        // ninguna sesión adicional.
         return $next($request);
     }
 }

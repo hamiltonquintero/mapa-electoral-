@@ -134,6 +134,20 @@
           <FormField label="Nombre del lote (opcional)">
             <input v-model="opciones.nombre_lote" type="text" class="input text-sm" placeholder="Ej: Reunión barrio El Prado 20/10/2026" />
           </FormField>
+          <FormField label="Campaña">
+            <select v-model="opciones.campana_id" class="input text-sm" required>
+              <option value="">Seleccionar campaña…</option>
+              <option v-for="c in campanas" :key="c.id" :value="c.id">
+                {{ c.nombre }} {{ !c.activa ? '(inactiva)' : '' }}
+              </option>
+            </select>
+          </FormField>
+          <FormField label="Municipio por defecto (para filas sin territorio)">
+            <select v-model="opciones.territorio_default_id" class="input text-sm">
+              <option value="">Sin municipio por defecto</option>
+              <option v-for="m in municipios" :key="m.id" :value="m.id">{{ m.nombre }}</option>
+            </select>
+          </FormField>
         </div>
 
         <div class="flex justify-between">
@@ -232,10 +246,14 @@ const importing  = ref(false)
 const validacion = ref(null)
 const resultado  = ref(null)
 const historial  = ref([])
+const campanas   = ref([])    // campañas disponibles para el selector
+const municipios = ref([])    // municipios para el selector de territorio por defecto
 
 const opciones = reactive({
-  saltar_duplicados: true,
-  nombre_lote: '',
+  saltar_duplicados:    true,
+  nombre_lote:          '',
+  campana_id:           '',
+  territorio_default_id:'',
 })
 
 const pasos = [
@@ -276,12 +294,16 @@ async function descargarPlantilla(formato = 'xlsx') {
 
 async function validarArchivo() {
   if (!archivo.value || validating.value) return
+  if (!opciones.campana_id) {
+    toasts.warning('Selecciona una campaña antes de continuar')
+    return
+  }
   validating.value = true
   try {
     const fd = new FormData()
     fd.append('archivo', archivo.value)
-    fd.append('campana_id', '1')
-    fd.append('territorio_default_id', '1')
+    fd.append('campana_id', opciones.campana_id)
+    if (opciones.territorio_default_id) fd.append('territorio_default_id', opciones.territorio_default_id)
     const { data } = await api.post('/importaciones/validar', fd, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
@@ -299,8 +321,8 @@ async function procesarImportacion() {
   try {
     const fd = new FormData()
     fd.append('archivo', archivo.value)
-    fd.append('campana_id', '1')
-    fd.append('territorio_default_id', '1')
+    fd.append('campana_id', opciones.campana_id)
+    if (opciones.territorio_default_id) fd.append('territorio_default_id', opciones.territorio_default_id)
     fd.append('saltar_duplicados', opciones.saltar_duplicados ? '1' : '0')
     if (opciones.nombre_lote) fd.append('nombre_lote', opciones.nombre_lote)
 
@@ -322,7 +344,8 @@ function resetear() {
   archivo.value = null
   validacion.value = null
   resultado.value  = null
-  opciones.nombre_lote = ''
+  opciones.nombre_lote          = ''
+  opciones.territorio_default_id = ''
   if (fileInput.value) fileInput.value.value = ''
 }
 
@@ -333,5 +356,26 @@ async function cargarHistorial() {
   } catch { historial.value = [] }
 }
 
-onMounted(cargarHistorial)
+async function cargarCampanas() {
+  try {
+    const { data } = await api.get('/campanas')
+    campanas.value = data.data ?? []
+    // Preseleccionar la primera campaña activa
+    const activa = campanas.value.find(c => c.activa) ?? campanas.value[0]
+    if (activa) opciones.campana_id = activa.id
+  } catch { campanas.value = [] }
+}
+
+async function cargarMunicipios() {
+  try {
+    const { data } = await api.get('/territorios', { params: { tipo: 'municipio', por_pagina: 100 } })
+    municipios.value = (data.data ?? []).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  } catch { municipios.value = [] }
+}
+
+onMounted(() => {
+  cargarHistorial()
+  cargarCampanas()
+  cargarMunicipios()
+})
 </script>

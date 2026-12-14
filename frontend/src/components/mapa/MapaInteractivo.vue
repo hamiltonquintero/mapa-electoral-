@@ -1,117 +1,11 @@
 <template>
-  <div ref="wrapperRoot" class="relative w-full h-full select-none overflow-hidden" :class="{ 'dark-map': capaBase === 'oscuro' }">
-    <!-- Contenedor del mapa Leaflet (100% full bleed) -->
-    <div
-      ref="mapContainer"
-      class="w-full h-full transition-colors duration-500"
-      :class="capaBase === 'vectorial' ? 'bg-gradient-to-br from-slate-100 via-gray-100 to-slate-200' : ''"
-    />
+  <div ref="wrapperRoot" class="w-full h-full flex select-none overflow-hidden bg-slate-50" :class="{ 'dark-map': capaBase === 'oscuro' }">
 
-    <!-- ── Barra de Herramientas Superior Derecha (Ultra Limpia y Compacta) ── -->
-    <div
-      class="absolute top-3 right-4 z-[997] flex items-center gap-2 pointer-events-auto"
+    <!-- ── Panel Táctico Lateral Derecho (Docked al lado derecho del mapa) ── -->
+    <aside
+      v-if="tarjetaResumenAbierta"
+      class="w-[320px] max-w-[85vw] flex-shrink-0 bg-white border-l border-slate-200/90 p-4 overflow-y-auto flex flex-col gap-3.5 z-10 order-2"
     >
-      <!-- Botón Volver a Caldas -->
-      <button
-        v-if="!esDepartamento"
-        class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg transition hover:scale-105 flex items-center gap-1.5 cursor-pointer backdrop-blur-md"
-        @click="volverADepartamento"
-        title="Regresar a la vista general de todo el departamento"
-      >
-        <span>←</span>
-        <span>Volver a Caldas</span>
-      </button>
-
-      <!-- Selector de Modo Visual de Polígonos -->
-      <div class="relative">
-        <button
-          class="bg-white/95 hover:bg-white text-gray-800 text-xs font-bold px-3 py-1.5 rounded-full transition hover:scale-105 flex items-center gap-1.5 shadow-lg border border-gray-150 backdrop-blur-md cursor-pointer"
-          @click="menuModosAbierto = !menuModosAbierto"
-          title="Cambiar tema visual del mapa"
-        >
-          <span>{{ modoColorConfig.icono }}</span>
-          <span>{{ modoColorConfig.label }}</span>
-          <span class="text-[9px] text-gray-400">▼</span>
-        </button>
-
-        <!-- Dropdown Modos -->
-        <div
-          v-show="menuModosAbierto"
-          class="absolute right-0 mt-1.5 w-48 bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-100 py-1.5 z-[1000] text-xs font-medium divide-y divide-gray-50"
-        >
-          <button
-            class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-blue-50 hover:text-blue-700 transition"
-            :class="{ 'text-blue-600 font-bold bg-blue-50/50': modoColor === 'municipios' }"
-            @click="cambiarModoColor('municipios')"
-          >
-            <span>🎨</span>
-            <div>
-              <p class="leading-tight">27 Municipios</p>
-              <p class="text-[10px] text-gray-400 font-normal">Color propio para cada municipio</p>
-            </div>
-          </button>
-          <button
-            class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-blue-50 hover:text-blue-700 transition"
-            :class="{ 'text-blue-600 font-bold bg-blue-50/50': modoColor === 'subregiones' }"
-            @click="cambiarModoColor('subregiones')"
-          >
-            <span>🏛️</span>
-            <div>
-              <p class="leading-tight">6 Subregiones</p>
-              <p class="text-[10px] text-gray-400 font-normal">Centro Sur, Magdalena, Occidente...</p>
-            </div>
-          </button>
-          <button
-            class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-amber-50 hover:text-amber-700 transition"
-            :class="{ 'text-amber-600 font-bold bg-amber-50/50': modoColor === 'oportunidad' }"
-            @click="cambiarModoColor('oportunidad')"
-          >
-            <span>⭐</span>
-            <div>
-              <p class="leading-tight">Zonas de Oro</p>
-              <p class="text-[10px] text-gray-400 font-normal">Oportunidad vs Censo electoral</p>
-            </div>
-          </button>
-          <button
-            class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-purple-50 hover:text-purple-700 transition"
-            :class="{ 'text-purple-600 font-bold bg-purple-50/50': modoColor === 'simpatizantes' }"
-            @click="cambiarModoColor('simpatizantes')"
-          >
-            <span>📊</span>
-            <div>
-              <p class="leading-tight">Densidad de Simpatizantes</p>
-              <p class="text-[10px] text-gray-400 font-normal">Escala de calor por votantes</p>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      <!-- Toggle Pines: Estándar vs Semáforo de Metas -->
-      <button
-        class="px-3 py-1.5 rounded-full text-xs font-bold transition hover:scale-105 flex items-center gap-1.5 shadow-lg border backdrop-blur-md cursor-pointer"
-        :class="modoPines === 'semaforo' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-white/95 hover:bg-white text-gray-800 border-gray-150'"
-        @click="alternarModoPines"
-        :title="modoPines === 'semaforo' ? 'Cambiar a pines estándar' : 'Ver semáforo de metas por puesto'"
-      >
-        <span>{{ modoPines === 'semaforo' ? '🚦 Semáforo ON' : '📍 Pines' }}</span>
-      </button>
-
-      <!-- Botón Minimizar/Mostrar Cuadrito Lateral -->
-      <button
-        class="w-8 h-8 rounded-full bg-white/95 hover:bg-white text-gray-700 flex items-center justify-center text-xs font-black shadow-lg border border-gray-150 backdrop-blur-md transition hover:scale-105 cursor-pointer"
-        @click="tarjetaResumenAbierta = !tarjetaResumenAbierta"
-        :title="tarjetaResumenAbierta ? 'Ocultar cuadrito lateral' : 'Ver cuadrito lateral de métricas'"
-      >
-        {{ tarjetaResumenAbierta ? '📊' : '📈' }}
-      </button>
-    </div>
-
-    <!-- ── Cuadrito Táctico Lateral de Métricas y Desglose Electoral ── -->
-    <transition name="fade-slide">
-      <div
-        v-if="tarjetaResumenAbierta"
-        class="absolute top-14 right-4 z-[996] w-80 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gray-150/90 p-4 flex flex-col gap-3 transition-all duration-300"
-      >
         <!-- Encabezado del Territorio -->
         <div class="flex items-start justify-between gap-2 border-b border-gray-100 pb-2.5">
           <div class="flex flex-col min-w-0">
@@ -125,11 +19,11 @@
               </span>
               <span class="text-gray-300 text-xs">•</span>
               <span class="text-[10px] font-semibold text-gray-400">
-                {{ esDepartamento ? 'Departamento' : 'Municipio' }}
+                {{ esDepartamento ? 'Subregión' : 'Municipio' }}
               </span>
             </div>
             <h3 class="text-lg font-black text-gray-900 leading-tight truncate">
-              {{ esDepartamento ? 'Caldas' : territorioActual?.nombre }}
+              {{ esDepartamento ? 'Centro Sur (Caldas)' : territorioActual?.nombre }}
             </h3>
           </div>
 
@@ -191,10 +85,145 @@
           </div>
         </div>
 
-        <!-- Censo Electoral Estimado -->
-        <div class="flex items-center justify-between px-2.5 py-1.5 bg-gray-50/80 rounded-lg text-xs text-gray-600 border border-gray-100">
-          <span class="text-[11px] text-gray-500 font-medium">📋 Censo Electoral:</span>
-          <span class="font-black text-gray-800">{{ (censoDisplay).toLocaleString('es-CO') }} votantes</span>
+        <!-- Población Electoral Oficial (Censo, Mujeres, Hombres) y Meta -->
+        <div class="bg-gray-50/90 rounded-xl p-2.5 border border-gray-100 space-y-2">
+          <div class="flex items-center justify-between text-xs text-gray-700">
+            <span class="text-[11px] text-gray-500 font-bold uppercase tracking-tight">📋 Población Electoral:</span>
+            <span class="font-black text-gray-900">{{ (censoDisplay).toLocaleString('es-CO') }}</span>
+          </div>
+
+          <!-- Desglose Mujeres y Hombres -->
+          <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+            <div class="bg-pink-50/80 border border-pink-200/70 rounded-lg px-2 py-1 flex items-center justify-between">
+              <span class="text-pink-700 font-bold">👩 Mujeres</span>
+              <span class="font-black text-pink-900">{{ mujeresDisplay.toLocaleString('es-CO') }}</span>
+            </div>
+            <div class="bg-blue-50/80 border border-blue-200/70 rounded-lg px-2 py-1 flex items-center justify-between">
+              <span class="text-blue-700 font-bold">👨 Hombres</span>
+              <span class="font-black text-blue-900">{{ hombresDisplay.toLocaleString('es-CO') }}</span>
+            </div>
+          </div>
+
+          <!-- Barra de proporción Mujeres vs Hombres -->
+          <div class="w-full h-1.5 bg-blue-500 rounded-full overflow-hidden flex" :title="`Mujeres: ${pctMujeres}% | Hombres: ${100 - pctMujeres}%`">
+            <div class="h-full bg-pink-500 transition-all duration-500" :style="{ width: pctMujeres + '%' }" />
+          </div>
+
+          <!-- Meta Operativa -->
+          <div class="pt-1 border-t border-gray-200/70 space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-[11px] text-gray-500 font-medium">🎯 Meta Simpatizantes:</span>
+              <span class="font-bold text-blue-700">
+                {{ (simpatizantesCount || 0).toLocaleString('es-CO') }} / {{ metaTerritorio.toLocaleString('es-CO') }} ({{ pctMetaTerritorio }}%)
+              </span>
+            </div>
+            <div class="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
+              <div
+                class="h-full rounded-full transition-all duration-500"
+                :class="pctMetaTerritorio >= 75 ? 'bg-emerald-500' : pctMetaTerritorio >= 35 ? 'bg-blue-600' : 'bg-amber-500'"
+                :style="{ width: Math.min(100, Math.max(pctMetaTerritorio, 4)) + '%' }"
+              />
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Barra de Filtros Rápidos Cruzados (Cross-Filtering en Vivo) ── -->
+        <div class="border-t border-gray-100 pt-2 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px]">
+            <span class="font-extrabold uppercase tracking-wider text-gray-500">⚡ Filtro en Vivo</span>
+            <button
+              v-if="tieneFiltrosActivos"
+              type="button"
+              class="text-rose-600 hover:text-rose-800 font-bold cursor-pointer"
+              @click="$emit('limpiar-filtros')"
+            >
+              ✕ Limpiar filtros
+            </button>
+          </div>
+
+          <!-- Pills de Estado y Día D -->
+          <div class="flex flex-wrap gap-1">
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer"
+              :class="!filtros.estado && !filtros.ha_votado && !filtros.cobertura_puestos
+                ? 'bg-slate-800 text-white border-slate-800'
+                : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'"
+              @click="$emit('limpiar-filtros')"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer"
+              :class="filtros.estado === 'validado'
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-emerald-50'"
+              @click="toggleFiltroMapa('estado', 'validado')"
+            >
+              ✓ Validados
+            </button>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer"
+              :class="filtros.estado === 'borrador'
+                ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-amber-50'"
+              @click="toggleFiltroMapa('estado', 'borrador')"
+            >
+              ⏳ Borradores
+            </button>
+            <button
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer"
+              :class="filtros.ha_votado === 'votaron'
+                ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-purple-50'"
+              @click="toggleFiltroMapa('ha_votado', 'votaron')"
+            >
+              🗳️ Votaron
+            </button>
+            <button
+              v-if="!esDepartamento"
+              type="button"
+              class="px-2 py-0.5 rounded-full text-[10px] font-bold border transition cursor-pointer"
+              :class="filtros.cobertura_puestos === 'sin_votantes'
+                ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-rose-50'"
+              @click="toggleFiltroMapa('cobertura_puestos', 'sin_votantes')"
+            >
+              ⚠️ En Cero
+            </button>
+          </div>
+
+          <!-- Buscador rápido de puesto cuando se está en un municipio -->
+          <div v-if="!esDepartamento" class="pt-0.5">
+            <input
+              :value="filtros.busqueda_puesto"
+              type="search"
+              placeholder="🔍 Buscar puesto o dirección..."
+              class="w-full text-[11px] border border-gray-200 rounded-lg px-2.5 py-1 bg-gray-50/80 focus:bg-white outline-none focus:border-blue-500 transition"
+              @input="$emit('update-filtros', { busqueda_puesto: $event.target.value })"
+            />
+          </div>
+        </div>
+
+        <!-- Botones de Acción Directa del Territorio -->
+        <div v-if="!esDepartamento && territorioActual" class="grid grid-cols-2 gap-1.5">
+          <button
+            class="bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[11px] py-1.5 px-2.5 rounded-lg border border-blue-200/80 transition flex items-center justify-center gap-1 cursor-pointer"
+            @click="$emit('ver-simpatizantes-territorio', territorioActual)"
+          >
+            <span>👥</span>
+            <span>Ver Listado</span>
+          </button>
+          <button
+            class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] py-1.5 px-2.5 rounded-lg shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer"
+            @click="$emit('nuevo-simpatizante', { territorio_id: territorioActual.id, territorio_nombre: territorioActual.nombre })"
+          >
+            <span>➕</span>
+            <span>Registrar Aquí</span>
+          </button>
         </div>
 
         <!-- ── Desglose de Corregimientos y Zonas (Si el municipio tiene) ── -->
@@ -238,7 +267,10 @@
               :class="comunaFiltro === zona.nombreRaw ? 'bg-blue-600 text-white font-bold shadow-2xs' : 'hover:bg-blue-50/80 text-gray-700 bg-gray-50/60 border border-gray-200/60'"
             >
               <span class="truncate flex items-center gap-1.5 mr-2">
-                <span class="text-xs">🏛️</span>
+                <span
+                  class="w-2 h-2 rounded-full flex-shrink-0"
+                  :class="zona.simpatizantes >= 30 ? 'bg-emerald-500' : zona.simpatizantes >= 10 ? 'bg-amber-500' : 'bg-rose-500'"
+                />
                 <span class="truncate">{{ zona.nombre }}</span>
               </span>
               <div class="flex items-center gap-1 flex-shrink-0">
@@ -259,28 +291,167 @@
           </div>
         </div>
 
-        <!-- Si está a nivel departamento, tip amigable -->
-        <div v-else-if="esDepartamento" class="text-[11px] text-gray-400 text-center py-1 bg-gray-50/50 rounded-lg border border-dashed border-gray-200">
-          Haz clic en cualquier municipio en el mapa para ver sus puestos y corregimientos.
+        <!-- Si está a nivel departamento, tip amigable + acceso a Power BI -->
+        <div v-else-if="esDepartamento" class="space-y-2.5 pt-2">
+          <div class="text-xs text-slate-500 text-center py-2.5 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            Haz clic en cualquier municipio en el mapa para explorar sus puestos y comunas.
+          </div>
+          <button
+            type="button"
+            class="w-full bg-slate-900 hover:bg-slate-800 text-emerald-400 font-bold text-xs py-2.5 px-3.5 rounded-xl transition flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+            @click="$router.push('/power-bi')"
+          >
+            <span>📊</span>
+            <span>Ver Base de Datos Power BI / Excel →</span>
+          </button>
+        </div>
+    </aside>
+
+    <!-- ── Contenedor del Lienzo del Mapa (100% de la altura, sin franjas blancas arriba) ── -->
+    <div class="flex-1 relative h-full overflow-hidden order-1">
+      <div
+        ref="mapContainer"
+        class="w-full h-full transition-colors duration-500"
+        :class="capaBase === 'vectorial' ? 'bg-gradient-to-br from-slate-100 via-gray-100 to-slate-200' : ''"
+      />
+
+      <!-- ── HUD Flotante en 1 sola línea compacta sobre el mapa ── -->
+      <div class="absolute top-3 left-3 right-3 z-[997] flex items-center justify-between gap-2 pointer-events-none">
+        <!-- Izquierda: Botón Zonas -->
+        <div class="flex items-center gap-1.5 pointer-events-auto">
+          <button
+            type="button"
+            class="bg-white/95 hover:bg-white text-slate-800 text-xs font-bold py-1.5 px-3 rounded-full shadow-lg border border-slate-200/90 flex items-center gap-1.5 transition backdrop-blur-md cursor-pointer whitespace-nowrap"
+            @click="$emit('toggle-panel')"
+          >
+            <span>{{ panelOpen ? '✕' : '☰' }}</span>
+            <span>Zonas</span>
+            <span v-if="!panelOpen && puestos.length" class="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+              {{ puestos.length }}
+            </span>
+          </button>
+
+          <button
+            v-if="!esDepartamento"
+            type="button"
+            class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            @click="volverADepartamento"
+          >
+            <span>←</span>
+            <span>Centro Sur</span>
+          </button>
+        </div>
+
+        <!-- Centro: Barra compacta de los 5 Municipios -->
+        <div class="hidden lg:flex items-center gap-0.5 bg-white/95 backdrop-blur-md p-1 rounded-full shadow-lg border border-slate-200/90 pointer-events-auto whitespace-nowrap">
+          <button
+            type="button"
+            class="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
+            :class="esDepartamento ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
+            @click="volverADepartamento"
+          >
+            <span>🌐</span>
+            <span>Centro Sur</span>
+          </button>
+
+          <div class="w-px h-3.5 bg-slate-200 mx-0.5" />
+
+          <button
+            v-for="m in municipiosBarraRapida"
+            :key="m.nombre"
+            type="button"
+            class="px-2 py-1 rounded-full text-[11px] font-semibold transition flex items-center gap-1 cursor-pointer"
+            :class="esMunicipioActivo(m.nombre)
+              ? 'bg-slate-900 text-white font-bold'
+              : 'text-slate-700 hover:bg-slate-100'"
+            @click="irAMunicipioRapido(m)"
+          >
+            <span class="w-2 h-2 rounded-full flex-shrink-0" :style="{ backgroundColor: m.color }" />
+            <span>{{ m.nombre }}</span>
+            <span
+              v-if="m.conteo > 0"
+              class="text-[9px] font-black px-1 py-0.1 rounded-full"
+              :class="esMunicipioActivo(m.nombre) ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'"
+            >
+              {{ m.conteo }}
+            </span>
+          </button>
+        </div>
+
+        <!-- Derecha: Botones compactos de Modo, Pines y Panel -->
+        <div class="flex items-center gap-1.5 pointer-events-auto whitespace-nowrap">
+          <div class="relative">
+            <button
+              type="button"
+              class="bg-white/95 hover:bg-white text-slate-800 text-xs font-bold px-2.5 py-1.5 rounded-full shadow-lg border border-slate-200/90 flex items-center gap-1 transition backdrop-blur-md cursor-pointer"
+              @click="menuModosAbierto = !menuModosAbierto"
+            >
+              <span>{{ modoColorConfig.icono }}</span>
+              <span class="hidden sm:inline">{{ modoColorConfig.label }}</span>
+              <span class="text-[9px] text-slate-400">▼</span>
+            </button>
+
+            <div
+              v-show="menuModosAbierto"
+              class="absolute right-0 mt-1.5 w-48 bg-white rounded-2xl shadow-2xl border border-slate-200 py-1.5 z-[1000] text-xs font-medium divide-y divide-slate-100"
+            >
+              <button
+                class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-blue-50 hover:text-blue-700 transition cursor-pointer"
+                :class="{ 'text-blue-600 font-bold bg-blue-50/50': modoColor === 'municipios' }"
+                @click="cambiarModoColor('municipios')"
+              >
+                <span>🎨</span>
+                <span>5 Municipios</span>
+              </button>
+              <button
+                class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-amber-50 hover:text-amber-700 transition cursor-pointer"
+                :class="{ 'text-amber-600 font-bold bg-amber-50/50': modoColor === 'oportunidad' }"
+                @click="cambiarModoColor('oportunidad')"
+              >
+                <span>⭐</span>
+                <span>Zonas de Oro</span>
+              </button>
+              <button
+                class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-purple-50 hover:text-purple-700 transition cursor-pointer"
+                :class="{ 'text-purple-600 font-bold bg-purple-50/50': modoColor === 'simpatizantes' }"
+                @click="cambiarModoColor('simpatizantes')"
+              >
+                <span>📊</span>
+                <span>Densidad Simpatizantes</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            v-if="esDepartamento"
+            type="button"
+            class="px-2.5 py-1.5 rounded-full text-xs font-bold shadow-lg border transition backdrop-blur-md cursor-pointer"
+            :class="mostrarPinesSubregion ? 'bg-blue-600 text-white border-blue-600' : 'bg-white/95 hover:bg-white text-slate-800 border-slate-200/90'"
+            @click="togglePinesSubregion"
+          >
+            📍 Pines
+          </button>
+          <button
+            v-else
+            type="button"
+            class="px-2.5 py-1.5 rounded-full text-xs font-bold shadow-lg border transition backdrop-blur-md cursor-pointer"
+            :class="modoPines === 'semaforo' ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-white/95 hover:bg-white text-slate-800 border-slate-200/90'"
+            @click="alternarModoPines"
+          >
+            {{ modoPines === 'semaforo' ? '🚦 Semáforo' : '📍 Pines' }}
+          </button>
+
+          <button
+            type="button"
+            class="px-2.5 py-1.5 rounded-full text-xs font-bold shadow-lg border transition backdrop-blur-md cursor-pointer"
+            :class="tarjetaResumenAbierta ? 'bg-slate-900 text-white border-slate-900' : 'bg-white/95 hover:bg-white text-slate-800 border-slate-200/90'"
+            @click="togglePanelResumen"
+            title="Mostrar / ocultar panel derecho"
+          >
+            📊 {{ tarjetaResumenAbierta ? 'Ocultar' : 'Métricas' }}
+          </button>
         </div>
       </div>
-    </transition>
-
-    <!-- Pastilla flotante cuando el cuadro está minimizado -->
-    <button
-      v-if="!tarjetaResumenAbierta"
-      class="absolute top-14 right-4 z-[996] bg-white/95 hover:bg-white text-gray-800 text-xs font-bold px-3 py-2 rounded-2xl shadow-xl border border-gray-150 backdrop-blur-md flex items-center gap-2 transition hover:scale-105 cursor-pointer"
-      @click="tarjetaResumenAbierta = true"
-      title="Mostrar cuadrito lateral de métricas"
-    >
-      <span>📊</span>
-      <span class="font-black text-gray-900">{{ esDepartamento ? 'Caldas' : territorioActual?.nombre }}</span>
-      <span class="text-gray-300">·</span>
-      <span class="text-blue-600 font-black">{{ (simpatizantesCount || 0).toLocaleString('es-CO') }} simp.</span>
-      <span class="text-gray-300">·</span>
-      <span>{{ puestosCountDisplay }} puestos</span>
-      <span class="text-gray-400 text-[10px]">▼</span>
-    </button>
 
     <!-- ── Banner de Alerta Activa: Auto-Tour o GPS ── -->
     <div
@@ -292,7 +463,7 @@
         class="bg-blue-900/90 text-white backdrop-blur-md px-4 py-1.5 rounded-full shadow-xl border border-blue-400/30 flex items-center gap-2.5 text-xs font-bold"
       >
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-        <span>🔄 Auto-Tour Activo: Explorando Caldas</span>
+        <span>🔄 Auto-Tour Activo: Explorando Centro Sur</span>
         <button
           class="bg-white/20 hover:bg-white/30 text-white px-2 py-0.5 rounded-full text-[10px] ml-1 transition"
           @click="detenerAutoTour"
@@ -451,20 +622,6 @@
             </div>
           </div>
 
-          <!-- Leyenda 6 Subregiones -->
-          <div v-else-if="modoColor === 'subregiones'">
-            <p class="text-[10px] text-gray-400 mb-1.5">Las 6 Subregiones de Caldas:</p>
-            <div class="space-y-1">
-              <div v-for="sub in listaSubregiones" :key="sub.nombre" class="flex items-center justify-between">
-                <div class="flex items-center gap-1.5">
-                  <span class="w-2.5 h-2.5 rounded-full shadow-xs" :style="{ backgroundColor: sub.color }" />
-                  <span class="text-gray-800 font-medium">{{ sub.nombre }}</span>
-                </div>
-                <span class="text-gray-400 text-[10px]">{{ sub.municipios.length }} mpios</span>
-              </div>
-            </div>
-          </div>
-
           <!-- Leyenda Zonas de Oro / Oportunidad -->
           <div v-else-if="modoColor === 'oportunidad'">
             <p class="text-[10px] text-gray-400 mb-1.5">Potencial Electoral (Censo vs Simpatizantes):</p>
@@ -484,10 +641,10 @@
             </div>
           </div>
 
-          <!-- Leyenda 27 Municipios -->
+          <!-- Leyenda 5 Municipios Centro Sur -->
           <div v-else-if="modoColor === 'municipios' && esDepartamento">
-            <p class="text-[10px] text-gray-400 mb-1.5">Clic en cualquier municipio para explorarlo:</p>
-            <div class="grid grid-cols-2 gap-x-2 gap-y-1 max-h-36 overflow-y-auto pr-1 scrollbar-thin">
+            <p class="text-[10px] text-gray-400 mb-1.5">Municipios de Centro Sur (clic para explorar):</p>
+            <div class="grid grid-cols-1 gap-y-1 max-h-36 overflow-y-auto pr-1 scrollbar-thin">
               <div
                 v-for="m in listaMunicipiosColor"
                 :key="m.nombre"
@@ -515,6 +672,7 @@
         </div>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
@@ -532,8 +690,21 @@ const props = defineProps({
   territorioActual: { type: Object,  default: null },
   nivel:            { type: String,  default: 'departamento' },
   panelOpen:        { type: Boolean, default: false },
+  filtros:          { type: Object,  default: () => ({}) },
 })
-const emit = defineEmits(['click-territorio', 'click-puesto'])
+const emit = defineEmits([
+  'toggle-panel', 'click-territorio', 'click-puesto', 'ver-simpatizantes-territorio',
+  'nuevo-simpatizante', 'update-filtros', 'limpiar-filtros',
+])
+
+const tieneFiltrosActivos = computed(() =>
+  Boolean(props.filtros?.estado || props.filtros?.ha_votado || props.filtros?.cobertura_puestos || (props.filtros?.busqueda_puesto || '').trim())
+)
+
+function toggleFiltroMapa(campo, valor) {
+  const nuevo = props.filtros?.[campo] === valor ? null : valor
+  emit('update-filtros', { [campo]: nuevo })
+}
 
 const wrapperRoot          = ref(null)
 const mapContainer         = ref(null)
@@ -546,17 +717,13 @@ const menuModosAbierto     = ref(false)
 const menuCapasAbierto     = ref(false)
 const puestosVisiblesCount = ref(0)
 const tarjetaResumenAbierta = ref(true)
+const mostrarPinesSubregion = ref(false)
 
 const MODOS_COLOR = {
   municipios: {
     icono: '🎨',
-    label: '27 Municipios',
-    tituloLeyenda: 'Leyenda de Municipios',
-  },
-  subregiones: {
-    icono: '🏛️',
-    label: '6 Subregiones',
-    tituloLeyenda: 'Subregiones de Caldas',
+    label: '5 Municipios',
+    tituloLeyenda: 'Municipios Centro Sur',
   },
   oportunidad: {
     icono: '⭐',
@@ -628,80 +795,37 @@ const TILE_LAYERS = {
   },
 }
 
-/* ── 6 Subregiones Oficiales de Caldas ───────────────────────── */
+/* ── Subregión Centro Sur de Caldas ─────────────────────────── */
 const SUBREGIONES = {
   'centro sur': {
     nombre: 'Centro Sur',
     color: '#3b82f6', // Azul
     municipios: ['manizales', 'villamaria', 'chinchina', 'palestina', 'neira']
-  },
-  'magdalena caldense': {
-    nombre: 'Magdalena Caldense',
-    color: '#06b6d4', // Cian
-    municipios: ['la dorada', 'norcasia', 'samana', 'victoria']
-  },
-  'bajo occidente': {
-    nombre: 'Bajo Occidente',
-    color: '#f59e0b', // Ámbar
-    municipios: ['anserma', 'belalcazar', 'risaralda', 'san jose', 'viterbo']
-  },
-  'alto occidente': {
-    nombre: 'Alto Occidente',
-    color: '#ec4899', // Rosa
-    municipios: ['filadelfia', 'la merced', 'marmato', 'riosucio', 'supia']
-  },
-  'alto oriente': {
-    nombre: 'Alto Oriente',
-    color: '#10b981', // Esmeralda
-    municipios: ['manzanares', 'marquetalia', 'marulanda', 'pensilvania']
-  },
-  'norte': {
-    nombre: 'Norte',
-    color: '#8b5cf6', // Violeta
-    municipios: ['aguadas', 'aranzazu', 'pacora', 'salamina']
   }
 }
 
 const listaSubregiones = Object.values(SUBREGIONES)
 
 function getSubregionDeMunicipio(nombreMuni) {
-  const n = norm(nombreMuni)
-  for (const [key, sub] of Object.entries(SUBREGIONES)) {
-    if (sub.municipios.includes(n)) return sub
-  }
-  return { nombre: 'Caldas', color: '#6366f1' }
+  return SUBREGIONES['centro sur']
 }
 
-/* ── 27 Colores Armónicos para Municipios ───────────────────── */
+/* ── 5 Colores Armónicos para Municipios de Centro Sur ──────── */
 const MUNICIPIO_COLORES = {
-  'aguadas':     '#6366f1',
-  'anserma':     '#0ea5e9',
-  'aranzazu':    '#10b981',
-  'belalcazar':  '#f59e0b',
-  'chinchina':   '#8b5cf6',
-  'filadelfia':  '#ec4899',
-  'la dorada':   '#06b6d4',
-  'la merced':   '#84cc16',
   'manizales':   '#2563eb',
-  'manzanares':  '#f97316',
-  'marmato':     '#14b8a6',
-  'marquetalia': '#d946ef',
-  'marulanda':   '#eab308',
-  'neira':       '#0284c7',
-  'norcasia':    '#10b981',
-  'pacora':      '#a855f7',
-  'palestina':   '#e11d48',
-  'pensilvania': '#22c55e',
-  'riosucio':    '#ef4444',
-  'risaralda':   '#059669',
-  'salamina':    '#9333ea',
-  'samana':      '#1d4ed8',
-  'san jose':    '#d97706',
-  'supia':       '#7c3aed',
-  'victoria':    '#0284c7',
   'villamaria':  '#16a34a',
-  'viterbo':     '#db2777',
+  'chinchina':   '#8b5cf6',
+  'palestina':   '#e11d48',
+  'neira':       '#0284c7',
 }
+
+const listaMunicipiosColor = [
+  { nombre: 'Manizales',  color: '#2563eb' },
+  { nombre: 'Villamaría', color: '#16a34a' },
+  { nombre: 'Chinchiná',  color: '#8b5cf6' },
+  { nombre: 'Palestina',  color: '#e11d48' },
+  { nombre: 'Neira',      color: '#0284c7' },
+]
 
 const PALETA_FALLBACK = [
   '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4',
@@ -739,17 +863,27 @@ function getColorDensidad(conteo) {
   return '#1e3a8a'
 }
 
-/* ── Zonas de Oro / Oportunidad Electoral ───────────────────── */
+/* ── Demografía y Población Electoral Oficial DIVIPOLE (Centro Sur) ── */
+const DEMOGRAFIA_CENTRO_SUR = {
+  'manizales':  { puestos: 92, mujeres: 183864, hombres: 164769, total: 348633, mesas: 1013 },
+  'villamaria': { puestos: 20, mujeres: 25502,  hombres: 23019,  total: 48521,  mesas: 147 },
+  'chinchina':  { puestos: 12, mujeres: 24283,  hombres: 23440,  total: 47723,  mesas: 140 },
+  'neira':      { puestos: 9,  mujeres: 9557,   hombres: 10241,  total: 19798,  mesas: 60 },
+  'palestina':  { puestos: 4,  mujeres: 7000,   hombres: 7895,   total: 14895,  mesas: 44 },
+}
+
+const CENSO_CENTRO_SUR = {
+  'manizales':  348633,
+  'villamaria': 48521,
+  'chinchina':  47723,
+  'neira':      19798,
+  'palestina':  14895,
+}
+
 function getOportunidadInfo(nombre, conteo) {
   const n = norm(nombre)
-  // Censo electoral aproximado por municipio
-  const censoMap = {
-    'manizales': 348633, 'la dorada': 62140, 'chinchina': 44920,
-    'villamaria': 42800, 'anserma': 29400, 'riosucio': 33100,
-    'salamina': 15800, 'pensilvania': 18500, 'supia': 22300,
-    'aguadas': 17600, 'neira': 18900, 'samana': 16400,
-  }
-  const censo = censoMap[n] || 9500
+  const demo = DEMOGRAFIA_CENTRO_SUR[n] || { puestos: 10, mujeres: 7000, hombres: 7000, total: 14000, mesas: 44 }
+  const censo = demo.total
   const tasa = (conteo / censo) * 1000
 
   if (censo >= 20000 && tasa < 2.0) {
@@ -757,6 +891,10 @@ function getOportunidadInfo(nombre, conteo) {
       categoria: 'Zona de Oro (Alto Potencial)',
       color: '#f59e0b', // Ámbar Oro
       censo,
+      mujeres: demo.mujeres,
+      hombres: demo.hombres,
+      mesas: demo.mesas,
+      puestos: demo.puestos,
       tasa: tasa.toFixed(1),
     }
   } else if (tasa >= 4.0) {
@@ -764,6 +902,10 @@ function getOportunidadInfo(nombre, conteo) {
       categoria: 'Zona Blindada (Fuerte)',
       color: '#10b981', // Esmeralda
       censo,
+      mujeres: demo.mujeres,
+      hombres: demo.hombres,
+      mesas: demo.mesas,
+      puestos: demo.puestos,
       tasa: tasa.toFixed(1),
     }
   } else {
@@ -771,6 +913,10 @@ function getOportunidadInfo(nombre, conteo) {
       categoria: 'Oportunidad Media',
       color: '#3b82f6', // Azul
       censo,
+      mujeres: demo.mujeres,
+      hombres: demo.hombres,
+      mesas: demo.mesas,
+      puestos: demo.puestos,
       tasa: tasa.toFixed(1),
     }
   }
@@ -793,7 +939,7 @@ const simpatizantesCount = computed(() => {
 
     return direct ?? 0
   }
-  return props.hijos.reduce((s, h) => s + (h.conteo || 0), 0) || 1081
+  return props.hijos.reduce((s, h) => s + (h.conteo || 0), 0)
 })
 
 const colorMunicipioActual = computed(() => {
@@ -802,36 +948,109 @@ const colorMunicipioActual = computed(() => {
 })
 
 const subregionActual = computed(() => {
-  if (esDepartamento.value) {
-    return { nombre: 'Departamento de Caldas', color: '#2563eb' }
-  }
-  return getSubregionDeMunicipio(props.territorioActual?.nombre || '')
+  return { nombre: 'Subregión Centro Sur', color: '#2563eb' }
 })
 
 const censoDisplay = computed(() => {
-  if (esManizales.value) return 348633
-  if (esDepartamento.value) return 828671
-  return Math.round((simpatizantesCount.value || 50) * 120)
+  if (!esDepartamento.value && props.territorioActual) {
+    const censoPuestos = props.puestos.reduce((s, p) => s + Number(p.censo_total ?? p.censo ?? 0), 0)
+    if (censoPuestos > 0) return censoPuestos
+    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.total || 14895
+  }
+  return 479570
+})
+const mujeresDisplay = computed(() => {
+  if (!esDepartamento.value && props.territorioActual) {
+    const mPuestos = props.puestos.reduce((s, p) => s + Number(p.mujeres ?? 0), 0)
+    if (mPuestos > 0) return mPuestos
+    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.mujeres || 7000
+  }
+  return 250206
+})
+const hombresDisplay = computed(() => {
+  if (!esDepartamento.value && props.territorioActual) {
+    const hPuestos = props.puestos.reduce((s, p) => s + Number(p.hombres ?? 0), 0)
+    if (hPuestos > 0) return hPuestos
+    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.hombres || 7895
+  }
+  return 229364
+})
+const pctMujeres = computed(() => {
+  const tot = censoDisplay.value || 1
+  return Math.round((mujeresDisplay.value / tot) * 100)
 })
 const puestosCountDisplay = computed(() => {
-  if (esManizales.value) return 185
-  if (esDepartamento.value) return 339
-  return props.puestos.length || 12
+  if (esDepartamento.value) return 137
+  if (esManizales.value) return props.puestos.length || 92
+  return props.puestos.length || 0
 })
 const mesasDisplay = computed(() => {
-  if (esManizales.value) return 2061
-  if (esDepartamento.value) return 2492
-  return props.puestos.reduce((s, p) => s + (p.total_mesas || 0), 0) || 45
+  if (esDepartamento.value) return 1404
+  if (esManizales.value) return props.puestos.reduce((s, p) => s + (p.total_mesas || 0), 0) || 1013
+  return props.puestos.reduce((s, p) => s + (p.total_mesas || 0), 0) || 0
 })
+
+const metaTerritorio = computed(() => {
+  if (esDepartamento.value) return 2500
+  if (esManizales.value) return 1500
+  return Math.max(100, (props.puestos.length || 5) * 35)
+})
+
+const pctMetaTerritorio = computed(() => {
+  if (!metaTerritorio.value) return 0
+  return Math.min(100, Math.round(((simpatizantesCount.value || 0) / metaTerritorio.value) * 100))
+})
+
+const municipiosRaizCache = ref([])
+
+const municipiosBarraRapida = computed(() => {
+  const source = esDepartamento.value && props.hijos.length ? props.hijos : municipiosRaizCache.value
+  return listaMunicipiosColor.map(base => {
+    const found = source.find(h => norm(h.nombre) === norm(base.nombre))
+    return {
+      ...base,
+      id: found?.id ?? null,
+      conteo: found?.conteo ?? 0,
+    }
+  })
+})
+
+function esMunicipioActivo(nombre) {
+  if (esDepartamento.value || !props.territorioActual) return false
+  return norm(props.territorioActual.nombre) === norm(nombre)
+}
+
+function irAMunicipioRapido(m) {
+  detenerAutoTour()
+  if (m.id) {
+    emit('click-territorio', m.id)
+  } else {
+    zoomAMunicipioPorNombre(m.nombre)
+  }
+}
 
 const mostrarTodosPuestos = ref(true)
 
 function limpiarNombreComuna(raw) {
-  if (!raw) return 'Sector General'
+  if (!raw) return 'Puestos Especiales (Censo / Cárceles)'
   let s = String(raw).trim()
+  // Formatear p.ej. '12COMUNA 12 NUEVO HORIZONTE' -> 'Comuna 12 - Nuevo Horizonte'
+  // o '19CORREGIMIENTO 1 COLOMBIA' -> 'Cgto. 1 - Colombia'
+  const mComuna = s.match(/^\d*\s*COMUNA\s*(\d+)\s*[-:]?\s*(.+)$/i)
+  if (mComuna) {
+    const nom = mComuna[2].toLowerCase().replace(/(?:^|\s)\S/g, l => l.toUpperCase())
+    return `Comuna ${mComuna[1]} · ${nom}`
+  }
+  const mCorr = s.match(/^\d*\s*CORREGIMIENTO\s*(\d+)?\s*[-:]?\s*(.+)$/i)
+  if (mCorr) {
+    const num = mCorr[1] ? `${mCorr[1]} · ` : ''
+    const nom = mCorr[2].toLowerCase().replace(/(?:^|\s)\S/g, l => l.toUpperCase())
+    return `Cgto. ${num}${nom}`
+  }
   return s
-    .replace(/^(\d+\s*[-:]?\s*|comuna\s*\d*\s*[-:]?\s*)/i, '')
-    .replace(/\b\w/g, l => l.toUpperCase())
+    .replace(/^(\d+\s*[-:]?\s*)/i, '')
+    .toLowerCase()
+    .replace(/(?:^|\s)\S/g, l => l.toUpperCase())
     .trim() || s
 }
 
@@ -858,7 +1077,7 @@ const zonasMunicipio = computed(() => {
       mapZonas[k].simpatizantes += (p.conteo ?? p.simpatizantes_count ?? 0)
       mapZonas[k].mesas += (p.total_mesas ?? 1)
     })
-    return Object.values(mapZonas).sort((a, b) => a.nombre.localeCompare(b.nombre))
+    return Object.values(mapZonas).sort((a, b) => b.simpatizantes - a.simpatizantes || a.nombre.localeCompare(b.nombre))
   }
 
   // 2. Si el municipio tiene hijos en props.hijos (veredas o barrios)
@@ -870,7 +1089,7 @@ const zonasMunicipio = computed(() => {
       puestos: props.puestos.filter(p => p.territorio_id === h.id),
       simpatizantes: h.conteo || 0,
       mesas: 0,
-    }))
+    })).sort((a, b) => b.simpatizantes - a.simpatizantes || a.nombre.localeCompare(b.nombre))
   }
 
   // 3. Si tiene zonas registradas en puestos
@@ -963,6 +1182,18 @@ function cambiarModoColor(modo) {
 function alternarModoPines() {
   modoPines.value = modoPines.value === 'semaforo' ? 'estandar' : 'semaforo'
   renderPuestos()
+}
+
+function togglePinesSubregion() {
+  mostrarPinesSubregion.value = !mostrarPinesSubregion.value
+  renderPuestos()
+}
+
+function togglePanelResumen() {
+  tarjetaResumenAbierta.value = !tarjetaResumenAbierta.value
+  setTimeout(() => {
+    map?.invalidateSize()
+  }, 200)
 }
 
 function volverADepartamento() {
@@ -1100,15 +1331,14 @@ function calcularDistancia(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
 }
 
-/* ── Auto-Tour Cinemático por Caldas ───────────────────────── */
+/* ── Auto-Tour Cinemático por Centro Sur ───────────────────── */
 const TOUR_PARADAS = [
-  { nombre: 'Manizales (Centro Sur)', coords: [5.068, -75.517], zoom: 13 },
-  { nombre: 'Chinchiná (Centro Sur)', coords: [4.982, -75.603], zoom: 13 },
-  { nombre: 'La Dorada (Magdalena Caldense)', coords: [5.454, -74.663], zoom: 13 },
-  { nombre: 'Riosucio (Alto Occidente)', coords: [5.421, -75.703], zoom: 13 },
-  { nombre: 'Salamina (Norte)', coords: [5.405, -75.488], zoom: 13 },
-  { nombre: 'Pensilvania (Alto Oriente)', coords: [5.383, -75.161], zoom: 13 },
-  { nombre: 'Todo el Departamento de Caldas', coords: [5.25, -75.45], zoom: 9 },
+  { nombre: 'Manizales (Centro Sur)', coords: [5.0689, -75.5174], zoom: 13 },
+  { nombre: 'Villamaría (Centro Sur)', coords: [5.0445, -75.5145], zoom: 14 },
+  { nombre: 'Chinchiná (Centro Sur)', coords: [4.9835, -75.6067], zoom: 13 },
+  { nombre: 'Palestina (Centro Sur)', coords: [5.0196, -75.6244], zoom: 13 },
+  { nombre: 'Neira (Centro Sur)', coords: [5.1650, -75.5193], zoom: 13 },
+  { nombre: 'Subregión Centro Sur Completa', coords: [5.0689, -75.5174], zoom: 11 },
 ]
 
 function toggleAutoTour() {
@@ -1153,9 +1383,9 @@ function togglePantallaCompleta() {
 /* ── Init Mapa Leaflet ─────────────────────────────────────── */
 onMounted(async () => {
   map = L.map(mapContainer.value, {
-    center: [5.25, -75.45],
-    zoom: 9,
-    minZoom: 8,
+    center: [5.0689, -75.5174],
+    zoom: 11,
+    minZoom: 9,
     maxZoom: 19,
     zoomControl: false,
     preferCanvas: true, // Aceleración por hardware GPU para 60 FPS
@@ -1285,9 +1515,10 @@ function renderMunicipios() {
               <div class="bg-blue-600 h-full rounded-full" style="width: ${Math.max(pctBarra, 4)}%"></div>
             </div>
 
-            <div class="pt-1.5 border-t border-gray-100 text-[10px] text-gray-500 space-y-0.5">
-              <p>📋 Censo estimado: <strong>${(p._oportunidad?.censo || 10000).toLocaleString('es-CO')}</strong></p>
-              <p>⭐ Categoría: <strong>${p._oportunidad?.categoria || 'Normal'}</strong></p>
+            <div class="pt-1.5 border-t border-gray-100 text-[10px] text-gray-600 space-y-0.5">
+              <p>📋 Población Electoral: <strong>${(p._oportunidad?.censo || 14895).toLocaleString('es-CO')}</strong></p>
+              <p>👩 Mujeres: <strong class="text-pink-700">${(p._oportunidad?.mujeres || 7000).toLocaleString('es-CO')}</strong> · 👨 Hombres: <strong class="text-blue-700">${(p._oportunidad?.hombres || 7895).toLocaleString('es-CO')}</strong></p>
+              <p>📍 Puestos: <strong>${p._oportunidad?.puestos || 4}</strong> · 🗳️ Mesas: <strong>${p._oportunidad?.mesas || 44}</strong></p>
               <p class="text-blue-600 font-semibold pt-0.5">Clic para hacer zoom y ver puestos →</p>
             </div>
           </div>
@@ -1356,6 +1587,12 @@ function renderPuestos() {
   clusterLayer?.remove()
   clusterLayer = null
   puestosVisiblesCount.value = 0
+
+  // En la vista general de la Subregión Centro Sur, mantenemos los polígonos limpios
+  // a menos que el usuario active "Ver Pines (137)" o tenga un filtro activo.
+  if (esDepartamento.value && !mostrarPinesSubregion.value && !tieneFiltrosActivos.value) {
+    return
+  }
 
   let puestosFiltrados = props.puestos.filter(p => p.latitud && p.longitud && !isNaN(+p.latitud) && !isNaN(+p.longitud))
 
@@ -1486,7 +1723,7 @@ function renderPuestos() {
         <h4 class="font-extrabold text-sm text-gray-900 leading-tight mb-1">${p.nombre}</h4>
         <p class="text-xs text-gray-500 mb-2 truncate">${p.direccion || 'Sin dirección registrada'}</p>
 
-        <div class="grid grid-cols-3 gap-1 bg-gray-50 p-1.5 rounded-lg text-center text-xs mb-2 border border-gray-100">
+        <div class="grid grid-cols-3 gap-1 bg-gray-50 p-1.5 rounded-lg text-center text-xs mb-1.5 border border-gray-100">
           <div>
             <p class="font-bold text-blue-700">${totalSimp}</p>
             <p class="text-[9px] text-gray-400 font-medium">Simpat.</p>
@@ -1496,8 +1733,19 @@ function renderPuestos() {
             <p class="text-[9px] text-gray-400 font-medium">Mesas</p>
           </div>
           <div>
-            <p class="font-bold text-gray-800">${(p.censo || 0).toLocaleString('es-CO')}</p>
-            <p class="text-[9px] text-gray-400 font-medium">Censo</p>
+            <p class="font-bold text-gray-800">${Number(p.censo_total ?? p.censo ?? 0).toLocaleString('es-CO')}</p>
+            <p class="text-[9px] text-gray-400 font-medium">Censo Total</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1 text-[10px] mb-2">
+          <div class="bg-pink-50 border border-pink-100 rounded px-1.5 py-0.5 flex items-center justify-between">
+            <span class="text-pink-700 font-semibold">👩 Mujeres:</span>
+            <span class="font-bold text-pink-900">${Number(p.mujeres ?? 0).toLocaleString('es-CO')}</span>
+          </div>
+          <div class="bg-blue-50 border border-blue-100 rounded px-1.5 py-0.5 flex items-center justify-between">
+            <span class="text-blue-700 font-semibold">👨 Hombres:</span>
+            <span class="font-bold text-blue-900">${Number(p.hombres ?? 0).toLocaleString('es-CO')}</span>
           </div>
         </div>
 
@@ -1560,9 +1808,12 @@ function zoomMunicipio(municipio) {
 }
 
 /* ── Watchers ──────────────────────────────────────────────── */
-watch(() => props.hijos, () => {
+watch(() => props.hijos, (nuevosHijos) => {
+  if (esDepartamento.value && nuevosHijos && nuevosHijos.length) {
+    municipiosRaizCache.value = nuevosHijos
+  }
   renderMunicipios()
-}, { deep: false })
+}, { deep: false, immediate: true })
 
 watch(() => props.puestos, (nuevosPuestos) => {
   renderPuestos()

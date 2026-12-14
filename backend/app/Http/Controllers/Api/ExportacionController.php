@@ -58,8 +58,6 @@ class ExportacionController extends Controller
             $query->whereIn('territorio_id', $idsAccesibles);
         }
 
-        $simpatizantes = $query->get();
-
         // Registrar la exportación en auditoría ANTES de devolver el archivo
         Auditoria::registrar(
             'exportacion_creada',
@@ -67,7 +65,7 @@ class ExportacionController extends Controller
             null,
             [
                 'motivo'          => $request->motivo,
-                'total_registros' => $simpatizantes->count(),
+                'total_registros' => $query->count(),
                 'filtros'         => $request->only(['campana_id', 'territorio_id', 'estado', 'desde', 'hasta']),
             ]
         );
@@ -77,63 +75,57 @@ class ExportacionController extends Controller
             'user_id'         => $user->id,
             'tipo'            => 'simpatizantes',
             'filtros'         => $request->only(['campana_id', 'territorio_id', 'estado', 'desde', 'hasta']),
-            'total_registros' => $simpatizantes->count(),
+            'total_registros' => $query->count(),
             'motivo'          => $request->motivo,
         ]);
 
-        // Generar CSV con marca de agua
-        $csv = $this->generarCsv($simpatizantes, $user->name);
-
         $filename = 'simpatizantes_' . Carbon::now()->format('Y-m-d_His') . '.csv';
+        $exportadoPor = $user->name;
+        $now = Carbon::now();
 
-        return Response::make($csv, 200, [
+        // Streaming: no carga todo en memoria
+        return response()->stream(function () use ($query, $exportadoPor, $now) {
+            $output = fopen('php://output', 'w');
+
+            // BOM UTF-8 + marca de agua
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, [
+                '# Exportado por: ' . $exportadoPor,
+                'Fecha: ' . $now->format('d/m/Y H:i'),
+                'CONFIDENCIAL — Uso restringido',
+            ]);
+            fputcsv($output, [
+                'ID', 'Nombres', 'Apellidos', 'Municipio/Zona',
+                'Puesto votación', 'Mesa', 'Candidatos',
+                'Lote', 'Estado', 'Fecha registro',
+            ]);
+
+            $query->chunk(500, function ($lote) use ($output) {
+                foreach ($lote as $s) {
+                    fputcsv($output, [
+                        $s->id,
+                        $s->nombres,
+                        $s->apellidos,
+                        $s->territorio?->nombre ?? '',
+                        $s->puesto?->nombre ?? '',
+                        $s->mesa ?? '',
+                        $s->candidatos->pluck('nombre')->join(', '),
+                        $s->lote?->descripcion ?? '',
+                        $s->estado,
+                        $s->created_at ? Carbon::parse($s->created_at)->format('d/m/Y H:i') : '',
+                    ]);
+                }
+            });
+
+            fclose($output);
+        }, 200, [
             'Content-Type'        => 'text/csv; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
-            'X-Export-Count'      => $simpatizantes->count(),
             'X-Export-User'       => $user->name,
-            'X-Export-Date'       => Carbon::now()->toIso8601String(),
+            'X-Export-Date'       => $now->toIso8601String(),
             'X-Export-Motivo'     => substr($request->motivo, 0, 100),
         ]);
     }
 
-    private function generarCsv($simpatizantes, string $exportadoPor): string
-    {
-        $output = fopen('php://temp', 'r+');
-
-        // Marca de agua en primera línea
-        fputcsv($output, [
-            '# Exportado por: ' . $exportadoPor,
-            'Fecha: ' . Carbon::now()->format('d/m/Y H:i'),
-            'CONFIDENCIAL — Uso restringido',
-        ]);
-
-        // Encabezados de datos
-        fputcsv($output, [
-            'ID', 'Nombres', 'Apellidos', 'Municipio/Zona',
-            'Puesto votación', 'Mesa', 'Candidatos',
-            'Lote', 'Estado', 'Fecha registro',
-        ]);
-
-        foreach ($simpatizantes as $s) {
-            fputcsv($output, [
-                $s->id,
-                $s->nombres,
-                $s->apellidos,
-                $s->territorio?->nombre ?? '',
-                $s->puesto_votacion?->nombre ?? '',
-                $s->mesa ?? '',
-                $s->candidatos->pluck('nombre')->join(', '),
-                $s->lote?->descripcion ?? '',
-                $s->estado,
-                $s->created_at ? Carbon::parse($s->created_at)->format('d/m/Y H:i') : '',
-            ]);
-        }
-
-        rewind($output);
-        $csv = stream_get_contents($output);
-        fclose($output);
-
-        // BOM UTF-8 para compatibilidad con Excel
-        return "\xEF\xBB\xBF" . $csv;
-    }
 }
+

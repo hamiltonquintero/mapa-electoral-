@@ -23,20 +23,26 @@ class PuestoVotacionController extends Controller
             ->withCount('simpatizantes');
 
         if ($request->filled('territorio_id')) {
-            // Incluir descendientes
-            $ids = \App\Models\Territorio::obtenerDescendientesIds($request->territorio_id);
+            $ids = app(\App\Services\HierarchyService::class)->getDescendientes((int) $request->territorio_id, true);
             $query->whereIn('territorio_id', $ids);
+        }
+
+        if ($request->filled('comuna')) {
+            $query->where('comuna', 'LIKE', '%' . $request->comuna . '%');
         }
 
         if ($request->filled('buscar')) {
             $q = $request->buscar;
             $query->where(function ($q2) use ($q) {
                 $q2->where('nombre', 'LIKE', "%{$q}%")
-                   ->orWhere('direccion', 'LIKE', "%{$q}%");
+                   ->orWhere('direccion', 'LIKE', "%{$q}%")
+                   ->orWhere('comuna', 'LIKE', "%{$q}%")
+                   ->orWhere('codigo_registraduria', 'LIKE', "%{$q}%");
             });
         }
 
-        $puestos = $query->orderBy('nombre')->paginate($request->get('per_page', 50));
+        $perPage = min((int) $request->get('per_page', 150), 300);
+        $puestos = $query->orderBy('territorio_id')->orderBy('id')->paginate($perPage);
 
         return response()->json([
             'message'    => 'Puestos de votación',
@@ -69,14 +75,11 @@ class PuestoVotacionController extends Controller
             'codigo_registraduria'  => 'nullable|string|max:50',
         ]);
 
-        $data = $request->only(['territorio_id', 'nombre', 'direccion', 'total_mesas', 'codigo_registraduria']);
-
-        // Convertir coordenadas a geometría PostGIS
-        if ($request->filled('latitud') && $request->filled('longitud')) {
-            $data['geom'] = DB::raw(
-                "ST_SetSRID(ST_MakePoint({$request->longitud}, {$request->latitud}), 4326)"
-            );
-        }
+        $data = $request->only([
+            'territorio_id', 'nombre', 'direccion', 'comuna',
+            'total_mesas', 'mujeres', 'hombres', 'censo_total',
+            'codigo_registraduria', 'latitud', 'longitud',
+        ]);
 
         $puesto = PuestoVotacion::create($data);
 
@@ -97,13 +100,11 @@ class PuestoVotacionController extends Controller
             'longitud'    => 'nullable|numeric|between:-180,180',
         ]);
 
-        $data = $request->only(['nombre', 'direccion', 'total_mesas', 'codigo_registraduria']);
-
-        if ($request->filled('latitud') && $request->filled('longitud')) {
-            $data['geom'] = DB::raw(
-                "ST_SetSRID(ST_MakePoint({$request->longitud}, {$request->latitud}), 4326)"
-            );
-        }
+        $data = $request->only([
+            'nombre', 'direccion', 'comuna', 'total_mesas',
+            'mujeres', 'hombres', 'censo_total',
+            'codigo_registraduria', 'latitud', 'longitud',
+        ]);
 
         $puestoVotacion->update($data);
 

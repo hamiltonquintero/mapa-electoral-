@@ -51,8 +51,9 @@ class SimpatizanteSeeder extends Seeder
             $this->command->info("✓ Puestos de votación encontrados: {$puestos->count()}");
         }
 
-        $cifrar    = fn($t) => base64_encode($t);
-        $hashCed   = fn($c) => hash_hmac('sha256', $c, 'demo_key_' . $campana->id);
+        $encryption = app(\App\Services\EncryptionService::class);
+        $cifrar     = fn($t) => $encryption->encrypt($t);
+        $hashCed    = fn($c) => $encryption->generateBlindIndex($c);
 
         $nombres   = ['Juan','María','Pedro','Ana','Luis','Carmen','Carlos','Diana',
                       'Jorge','Patricia','Andrés','Laura','Fernando','Sandra',

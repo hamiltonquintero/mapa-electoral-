@@ -30,10 +30,10 @@ import AppSidebar from '@/components/layout/AppSidebar.vue'
 import AppHeader  from '@/components/layout/AppHeader.vue'
 
 const route = useRoute()
-const sidebarCollapsed = ref(route.path === '/mapa')
+const sidebarCollapsed = ref(true)
 
 watch(() => route.path, (p) => {
-  if (p === '/mapa') {
+  if (['/mapa', '/power-bi', '/estructura-mando', '/simpatizantes/nuevo'].includes(p)) {
     sidebarCollapsed.value = true
   }
 })

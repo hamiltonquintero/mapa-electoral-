@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\PuestoVotacion;
+use App\Models\ResponsableElectoral;
 use App\Models\Simpatizante;
 use App\Models\Territorio;
+use App\Services\HierarchyService;
 use App\Traits\AppliesUserScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,16 +15,12 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Controlador para el mapa interactivo electoral.
- * 
- * Proporciona endpoints para:
- * - Navegación jerárquica de territorios (drill-down)
- * - Datos GeoJSON para renderizado en MapLibre
- * - Conteos de simpatizantes por territorio
- * - Información de puestos de votación
  */
 class MapaController extends Controller
 {
     use AppliesUserScope;
+
+    public function __construct(private HierarchyService $hierarchy) {}
 
     /**
      * Resolver ID de campaña con fallback inteligente.
@@ -36,6 +34,44 @@ class MapaController extends Controller
             ?? 1;
 
         return (int) $campanaId;
+    }
+
+    /**
+     * Extraer filtros cruzados del request (estado, ha_votado, candidato_id, lider_id, sin_puesto).
+     */
+    protected function extractFiltros(Request $request): array
+    {
+        return array_filter([
+            'estado'       => $request->input('estado'),
+            'ha_votado'    => $request->input('ha_votado'),
+            'candidato_id' => $request->input('candidato_id'),
+            'lider_id'     => $request->input('lider_id'),
+            'sin_puesto'   => $request->input('sin_puesto'),
+        ], fn($v) => $v !== null && $v !== '');
+    }
+
+    /**
+     * Aplicar filtros cruzados a un query Eloquent de Simpatizante.
+     */
+    protected function applyFiltrosSimpatizante($query, array $filtros)
+    {
+        if (!empty($filtros['estado'])) {
+            $query->where('estado', $filtros['estado']);
+        }
+        if (isset($filtros['ha_votado']) && $filtros['ha_votado'] !== '') {
+            $val = ($filtros['ha_votado'] === 'votaron' || $filtros['ha_votado'] === '1' || $filtros['ha_votado'] === 1 || $filtros['ha_votado'] === true);
+            $query->where('ha_votado', $val);
+        }
+        if (!empty($filtros['candidato_id'])) {
+            $query->apoyaCandidato((int) $filtros['candidato_id']);
+        }
+        if (!empty($filtros['lider_id'])) {
+            $query->where('lider_id', (int) $filtros['lider_id']);
+        }
+        if (!empty($filtros['sin_puesto'])) {
+            $query->whereNull('puesto_id');
+        }
+        return $query;
     }
 
     /**
@@ -61,6 +97,7 @@ class MapaController extends Controller
         // Obtener los territorios raíz (nivel más alto de los accesibles)
         $territorios = Territorio::whereIn('id', $territoriosAccesibles)
             ->with('padre')
+            ->withCount('hijos')
             ->get();
 
         // Identificar los de nivel más alto (que no tienen padre accesible)
@@ -68,8 +105,9 @@ class MapaController extends Controller
             return !$territorio->padre_id || !in_array($territorio->padre_id, $territoriosAccesibles);
         });
 
-        // Obtener conteos de simpatizantes por territorio
-        $conteos = $this->obtenerConteosPorTerritorios($territoriosRaiz->pluck('id')->toArray(), (string) $campanaId);
+        // Obtener conteos de simpatizantes por territorio con filtros cruzados
+        $filtros = $this->extractFiltros($request);
+        $conteos = $this->obtenerConteosPorTerritorios($territoriosRaiz->pluck('id')->toArray(), (string) $campanaId, $filtros);
 
         $data = $territoriosRaiz->map(function ($territorio) use ($conteos) {
             return [
@@ -78,7 +116,7 @@ class MapaController extends Controller
                 'tipo' => $territorio->tipo,
                 'codigo' => $territorio->codigo_divipola,
                 'nivel' => $territorio->tipo,
-                'tiene_hijos' => $territorio->hijos()->exists(),
+                'tiene_hijos' => $territorio->hijos_count > 0,
                 'conteo' => $conteos[$territorio->id] ?? 0,
                 'centroide' => [
                     'lat' => $territorio->centroide_lat,
@@ -126,10 +164,12 @@ class MapaController extends Controller
         $territoriosAccesibles = $user->getAccessibleTerritoryIds();
         $hijos = $territorio->hijos()
             ->whereIn('id', $territoriosAccesibles)
+            ->withCount('hijos')
             ->get();
 
-        // Obtener conteos
-        $conteos = $this->obtenerConteosPorTerritorios($hijos->pluck('id')->toArray(), $campanaId);
+        // Obtener conteos con filtros cruzados
+        $filtros = $this->extractFiltros($request);
+        $conteos = $this->obtenerConteosPorTerritorios($hijos->pluck('id')->toArray(), (string) $campanaId, $filtros);
 
         $data = $hijos->map(function ($hijo) use ($conteos) {
             return [
@@ -139,7 +179,7 @@ class MapaController extends Controller
                 'codigo' => $hijo->codigo_divipola,
                 'nivel' => $hijo->nivel,
                 'padre_id' => $hijo->padre_id,
-                'tiene_hijos' => $hijo->hijos()->exists(),
+                'tiene_hijos' => $hijo->hijos_count > 0,
                 'conteo' => $conteos[$hijo->id] ?? 0,
                 'centroide' => $hijo->centroide_lat_lng,
             ];
@@ -174,36 +214,10 @@ class MapaController extends Controller
             ], 403);
         }
 
-        // Obtener jerarquía recursivamente (versión MySQL)
-        $jerarquia = [];
-        $territorio = Territorio::find($territorioId);
-        
-        if ($territorio) {
-            $jerarquia[] = [
-                'id' => $territorio->id,
-                'nombre' => $territorio->nombre,
-                'tipo' => $territorio->tipo,
-                'nivel' => 0,
-            ];
-
-            $nivel = 1;
-            $padre = $territorio->padre;
-            
-            while ($padre) {
-                array_unshift($jerarquia, [
-                    'id' => $padre->id,
-                    'nombre' => $padre->nombre,
-                    'tipo' => $padre->tipo,
-                    'nivel' => -$nivel,
-                ]);
-                $padre = $padre->padre;
-                $nivel++;
-            }
-            
-            // Renumerar niveles
-            foreach ($jerarquia as $key => $item) {
-                $jerarquia[$key]['nivel'] = $key;
-            }
+        // Obtener jerarquía en una sola consulta CTE recursiva
+        $jerarquia = $this->hierarchy->getJerarquia((int) $territorioId);
+        foreach ($jerarquia as $key => $item) {
+            $jerarquia[$key]['nivel'] = $key;
         }
 
         return response()->json(['data' => $jerarquia]);
@@ -334,7 +348,11 @@ class MapaController extends Controller
         if ($territorio->tipo === 'departamento' || $territorio->tipo === 'municipio') {
             $query->whereIn('territorio_id', $subIds);
         } else {
-            $nombreLimpio = strtoupper(trim(preg_replace('/^(comuna\s*\d+\s*-?\s*|vereda\s*|barrio\s*)/i', '', $territorio->nombre)));
+            $sinAcentos = strtr($territorio->nombre, [
+                'á'=>'a', 'é'=>'e', 'í'=>'i', 'ó'=>'o', 'ú'=>'u',
+                'Á'=>'A', 'É'=>'E', 'Í'=>'I', 'Ó'=>'O', 'Ú'=>'U',
+            ]);
+            $nombreLimpio = strtoupper(trim(preg_replace('/^(comuna\s*\d+\s*-?\s*|corregimiento\s*\d+\s*-?\s*|vereda\s*|barrio\s*)/i', '', $sinAcentos)));
             $query->where(function($q) use ($subIds, $territorio, $nombreLimpio) {
                 $q->whereIn('territorio_id', $subIds);
                 if (!empty($nombreLimpio) && $territorio->padre_id) {
@@ -346,33 +364,103 @@ class MapaController extends Controller
             });
         }
 
-        $puestos = $query->orderBy('nombre')->get();
+        $puestos = $query->with('territorio:id,nombre')->orderBy('territorio_id')->orderBy('id')->get();
+        $filtros = $this->extractFiltros($request);
 
-        // Obtener conteos por puesto si hay campaña
+        // Obtener conteos detallados por puesto aplicando filtros cruzados
         $conteos = [];
-        if ($campanaId && $user->hasAccessToCampana($campanaId)) {
-            $conteos = Simpatizante::where('campana_id', $campanaId)
-                ->whereIn('puesto_id', $puestos->pluck('id'))
+        $validadosPorPuesto = [];
+        $votaronPorPuesto = [];
+
+        if ($campanaId && ($user->hasRole('Superadministrador') || $user->hasAccessToCampana($campanaId))) {
+            $simpQuery = Simpatizante::where('campana_id', $campanaId)
+                ->whereIn('puesto_id', $puestos->pluck('id'));
+
+            $this->applyFiltrosSimpatizante($simpQuery, $filtros);
+
+            $rows = $simpQuery
                 ->groupBy('puesto_id')
-                ->selectRaw('puesto_id, COUNT(*) as total')
-                ->pluck('total', 'puesto_id')
-                ->toArray();
+                ->selectRaw("
+                    puesto_id,
+                    COUNT(*) as total,
+                    SUM(CASE WHEN estado = 'validado' THEN 1 ELSE 0 END) as validados,
+                    SUM(CASE WHEN ha_votado = 1 THEN 1 ELSE 0 END) as votaron
+                ")
+                ->get();
+
+            foreach ($rows as $r) {
+                $conteos[$r->puesto_id] = (int) $r->total;
+                $validadosPorPuesto[$r->puesto_id] = (int) $r->validados;
+                $votaronPorPuesto[$r->puesto_id] = (int) $r->votaron;
+            }
         }
 
-        $data = $puestos->map(function ($puesto) use ($conteos) {
+        // Cargar responsables electorales por nivel para enriquecer cada puesto
+        $responsablesAll = ResponsableElectoral::all();
+        $respPorMunicipio = $responsablesAll->where('nivel', 'municipio')->keyBy(fn($r) => strtoupper(trim($r->municipio)));
+        $respPorComuna    = $responsablesAll->where('nivel', 'comuna')->keyBy(fn($r) => strtoupper(trim($r->municipio)) . '__' . trim((string) $r->comuna));
+        $respPorPuesto    = $responsablesAll->where('nivel', 'puesto')->keyBy('puesto_id');
+        $respMesasGroup   = $responsablesAll->where('nivel', 'mesa')->groupBy('puesto_id');
+
+        $data = $puestos->map(function ($puesto) use ($conteos, $validadosPorPuesto, $votaronPorPuesto, $respPorMunicipio, $respPorComuna, $respPorPuesto, $respMesasGroup) {
+            $muniUpper = strtoupper($puesto->territorio?->nombre ?? 'MANIZALES');
+            $muniKey = strtr($muniUpper, ['Á'=>'A','É'=>'E','Í'=>'I','Ó'=>'O','Ú'=>'U']);
+            $liderMuni = $respPorMunicipio[$muniKey] ?? $respPorMunicipio[$muniUpper] ?? null;
+            $liderComuna = $respPorComuna[$muniKey . '__' . trim((string) $puesto->comuna)] ?? null;
+            $liderPuesto = $respPorPuesto[$puesto->id] ?? null;
+            $testigosMesas = $respMesasGroup[$puesto->id] ?? collect();
+
+            $conteoActual = $conteos[$puesto->id] ?? 0;
+            $censoTotal   = (int) ($puesto->censo_total ?? 0);
+            $metaPuesto   = $liderPuesto && $liderPuesto->meta_votos > 0
+                ? (int) $liderPuesto->meta_votos
+                : max(15, (int) ($puesto->total_mesas ?: 1) * 10);
+            $faltantes    = max(0, $metaPuesto - $conteoActual);
+            $pctCenso     = $censoTotal > 0 ? round(($conteoActual / $censoTotal) * 100, 2) : 0;
+            $pctMeta      = $metaPuesto > 0 ? min(100, (int) round(($conteoActual / $metaPuesto) * 100)) : 0;
+
             return [
                 'id' => $puesto->id,
+                'territorio_id' => $puesto->territorio_id,
+                'departamento' => 'CALDAS',
+                'municipio' => $muniUpper,
                 'nombre' => $puesto->nombre,
                 'codigo' => $puesto->codigo_registraduria,
                 'direccion' => $puesto->direccion,
                 'total_mesas' => $puesto->total_mesas,
                 'comuna' => $puesto->comuna,
-                'mujeres' => $puesto->mujeres,
-                'hombres' => $puesto->hombres,
-                'censo_total' => $puesto->censo_total,
+                'mujeres' => $puesto->mujeres ?? 0,
+                'hombres' => $puesto->hombres ?? 0,
+                'censo_total' => $censoTotal,
                 'latitud' => $puesto->latitud,
                 'longitud' => $puesto->longitud,
-                'conteo' => $conteos[$puesto->id] ?? 0,
+                'conteo' => $conteoActual,
+                'validados_count' => $validadosPorPuesto[$puesto->id] ?? 0,
+                'votaron_count' => $votaronPorPuesto[$puesto->id] ?? 0,
+                'meta_votos' => $metaPuesto,
+                'faltantes' => $faltantes,
+                'porcentaje_censo' => $pctCenso,
+                'porcentaje_meta' => $pctMeta,
+                'lider_puesto' => $liderPuesto ? [
+                    'id' => $liderPuesto->id,
+                    'nombre' => $liderPuesto->nombre,
+                    'telefono' => $liderPuesto->telefono,
+                    'cargo' => $liderPuesto->cargo,
+                    'meta_votos' => $liderPuesto->meta_votos,
+                ] : null,
+                'lider_comuna' => $liderComuna ? [
+                    'id' => $liderComuna->id,
+                    'nombre' => $liderComuna->nombre,
+                    'telefono' => $liderComuna->telefono,
+                    'cargo' => $liderComuna->cargo,
+                ] : null,
+                'lider_municipio' => $liderMuni ? [
+                    'id' => $liderMuni->id,
+                    'nombre' => $liderMuni->nombre,
+                    'telefono' => $liderMuni->telefono,
+                    'cargo' => $liderMuni->cargo,
+                ] : null,
+                'testigos_mesas_count' => $testigosMesas->count(),
             ];
         });
 
@@ -474,35 +562,46 @@ class MapaController extends Controller
         // Obtener todos los territorios descendientes (versión MySQL)
         $descendientes = $this->getDescendientesRecursivos($territorioId);
         $territorioIds = array_merge([$territorioId], $descendientes);
+        $filtros = $this->extractFiltros($request);
 
-        // Conteos generales
-        $totalSimpatizantes = Simpatizante::where('campana_id', $campanaId)
-            ->whereIn('territorio_id', $territorioIds)
-            ->count();
+        $baseQuery = Simpatizante::where('campana_id', $campanaId)
+            ->whereIn('territorio_id', $territorioIds);
+        $this->applyFiltrosSimpatizante($baseQuery, $filtros);
 
-        $porEstado = Simpatizante::where('campana_id', $campanaId)
-            ->whereIn('territorio_id', $territorioIds)
+        // Conteos generales (filtrados)
+        $totalSimpatizantes = (clone $baseQuery)->count();
+
+        // Por estado (sobre el universo sin filtro de estado para que los widgets de estado siempre muestren sus totales)
+        $filtrosSinEstado = $filtros;
+        unset($filtrosSinEstado['estado']);
+        $estadoQuery = Simpatizante::where('campana_id', $campanaId)
+            ->whereIn('territorio_id', $territorioIds);
+        $this->applyFiltrosSimpatizante($estadoQuery, $filtrosSinEstado);
+
+        $porEstado = $estadoQuery
             ->groupBy('estado')
             ->selectRaw('estado, COUNT(*) as total')
             ->pluck('total', 'estado');
 
-        $conFormulario = Simpatizante::where('campana_id', $campanaId)
-            ->whereIn('territorio_id', $territorioIds)
+        $conFormulario = (clone $baseQuery)
             ->whereNotNull('formulario_id')
             ->count();
 
-        $conPuestoMesa = Simpatizante::where('campana_id', $campanaId)
-            ->whereIn('territorio_id', $territorioIds)
+        $conPuestoMesa = (clone $baseQuery)
             ->whereNotNull('puesto_id')
             ->whereNotNull('mesa')
             ->count();
 
+        $totalVotaron = (clone $baseQuery)
+            ->where('ha_votado', true)
+            ->count();
+
         $puestosCenso = PuestoVotacion::whereIn('territorio_id', $territorioIds);
-        $totalCenso = \Illuminate\Support\Facades\Schema::hasColumn('puestos_votacion', 'censo_total')
-            ? (int) $puestosCenso->sum('censo_total')
-            : 0;
-        $totalMesas = (int) $puestosCenso->sum('total_mesas');
-        $totalPuestos = (int) $puestosCenso->count();
+        $totalCenso   = (int) (clone $puestosCenso)->sum('censo_total');
+        $totalMujeres = (int) (clone $puestosCenso)->sum('mujeres');
+        $totalHombres = (int) (clone $puestosCenso)->sum('hombres');
+        $totalMesas   = (int) (clone $puestosCenso)->sum('total_mesas');
+        $totalPuestos = (int) (clone $puestosCenso)->count();
 
         return response()->json([
             'territorio_id' => $territorioId,
@@ -511,7 +610,10 @@ class MapaController extends Controller
             'por_estado' => $porEstado,
             'con_formulario' => $conFormulario,
             'con_puesto_mesa' => $conPuestoMesa,
+            'total_votaron' => $totalVotaron,
             'total_censo' => $totalCenso,
+            'total_mujeres' => $totalMujeres,
+            'total_hombres' => $totalHombres,
             'total_mesas' => $totalMesas,
             'total_puestos' => $totalPuestos,
             'porcentaje_evidencia' => $totalSimpatizantes > 0 
@@ -587,15 +689,24 @@ class MapaController extends Controller
                     'nombre' => $p->nombre,
                     'direccion' => $p->direccion,
                     'total_mesas' => $p->total_mesas,
-                    'censo' => $p->censo,
+                    'censo' => $p->censo_total,
+                    'censo_total' => $p->censo_total,
                     'municipio' => $p->territorio?->nombre,
                     'lat' => (float) $p->latitud,
                     'lng' => (float) $p->longitud,
                 ];
             });
 
-        // 3. Simpatizantes
-        $simpatizantes = Simpatizante::whereIn('territorio_id', $territoriosAccesibles)
+        // 3. Simpatizantes (restringidos por territorio y campañas del usuario)
+        $campanaId = $this->resolveCampanaId($request, $user);
+        $simpatizantesQuery = Simpatizante::whereIn('territorio_id', $territoriosAccesibles)
+            ->enCampanasDeUsuario($user);
+
+        if ($campanaId && ($user->hasRole('Superadministrador') || $user->hasAccessToCampana((string) $campanaId))) {
+            $simpatizantesQuery->where('campana_id', $campanaId);
+        }
+
+        $simpatizantes = $simpatizantesQuery
             ->where(function ($q) use ($query) {
                 $q->where('nombres', 'LIKE', "%{$query}%")
                   ->orWhere('apellidos', 'LIKE', "%{$query}%");
@@ -633,10 +744,27 @@ class MapaController extends Controller
      */
     public function toggleVoto(Request $request, string $id): JsonResponse
     {
+        $user = $request->user();
         $simpatizante = Simpatizante::findOrFail($id);
+
+        if (
+            !$user->hasAccessToTerritorio((string) $simpatizante->territorio_id) ||
+            !$user->hasAccessToCampana((string) $simpatizante->campana_id)
+        ) {
+            return response()->json([
+                'message' => 'No tiene autorización para modificar este simpatizante'
+            ], 403);
+        }
+
         $simpatizante->ha_votado = !$simpatizante->ha_votado;
         $simpatizante->hora_voto = $simpatizante->ha_votado ? now() : null;
+        $simpatizante->actualizado_por = $user->id;
         $simpatizante->save();
+
+        \App\Models\Auditoria::registrar('toggle_voto', 'simpatizante', $simpatizante->id, [
+            'ha_votado' => (bool) $simpatizante->ha_votado,
+            'hora_voto' => $simpatizante->hora_voto?->toIso8601String(),
+        ]);
 
         return response()->json([
             'message' => 'Estado de voto actualizado',
@@ -647,67 +775,24 @@ class MapaController extends Controller
     }
 
     /**
-     * Método auxiliar para obtener conteos de simpatizantes por territorio.
-     * 
-     * @param array $territorioIds
-     * @param string $campanaId
-     * @return array
+     * Obtener conteos de simpatizantes por territorio usando HierarchyService.
+     * Una sola query CTE recursiva en lugar de N+1 queries.
      */
-    private function obtenerConteosPorTerritorios(array $territorioIds, string $campanaId): array
+    private function obtenerConteosPorTerritorios(array $territorioIds, string $campanaId, array $filtros = []): array
     {
-        if (empty($territorioIds)) {
-            return [];
-        }
-
-        // Obtener descendientes de cada territorio (versión MySQL)
-        $todosLosTerritorios = collect($territorioIds);
-
-        foreach ($territorioIds as $territorioId) {
-            $descendientes = $this->getDescendientesRecursivos($territorioId);
-            $todosLosTerritorios = $todosLosTerritorios->merge($descendientes);
-        }
-
-        $todosLosTerritorios = $todosLosTerritorios->unique()->values()->toArray();
-
-        // Contar simpatizantes por territorio
-        $conteos = Simpatizante::where('campana_id', $campanaId)
-            ->whereIn('territorio_id', $todosLosTerritorios)
-            ->groupBy('territorio_id')
-            ->selectRaw('territorio_id, COUNT(*) as total')
-            ->pluck('total', 'territorio_id')
-            ->toArray();
-
-        // Agregar conteos de descendientes a padres
-        $conteosAgregados = [];
-        foreach ($territorioIds as $territorioId) {
-            $descendientes = $this->getDescendientesRecursivos($territorioId);
-            $descendientesIds = array_merge([$territorioId], $descendientes);
-            
-            $total = 0;
-            foreach ($descendientesIds as $descId) {
-                $total += $conteos[$descId] ?? 0;
-            }
-            
-            $conteosAgregados[$territorioId] = $total;
-        }
-
-        return $conteosAgregados;
+        return $this->hierarchy->getConteosPorTerritorios(
+            array_map('intval', $territorioIds),
+            (int) $campanaId,
+            $filtros
+        );
     }
 
     /**
-     * Obtener descendientes de un territorio recursivamente (versión MySQL)
+     * Obtener descendientes de un territorio (delegado a HierarchyService).
      */
     private function getDescendientesRecursivos(int $territorioId, array &$result = []): array
     {
-        $hijos = Territorio::where('padre_id', $territorioId)->pluck('id')->toArray();
-        
-        foreach ($hijos as $hijo) {
-            if (!in_array($hijo, $result)) {
-                $result[] = $hijo;
-                $this->getDescendientesRecursivos($hijo, $result);
-            }
-        }
-        
+        $result = $this->hierarchy->getDescendientes($territorioId);
         return $result;
     }
 
@@ -721,7 +806,10 @@ class MapaController extends Controller
         $campanaId = $this->resolveCampanaId($request, $user);
         $puestoId  = $request->input('puesto_id');
         $mesa      = $request->input('mesa');
+        $estado    = $request->input('estado');
+        $buscar    = trim((string) $request->input('buscar', ''));
         $porPagina = min((int) $request->input('por_pagina', 50), 100);
+        $pagina    = max((int) ($request->input('pagina') ?? $request->input('page', 1)), 1);
 
         if (!$user->hasAccessToTerritorio($territorioId)) {
             return response()->json(['message' => 'Sin acceso a este territorio'], 403);
@@ -731,17 +819,41 @@ class MapaController extends Controller
         $descendientes = $this->getDescendientesRecursivos((int)$territorioId);
         $territorioIds = array_merge([(int)$territorioId], $descendientes);
 
-        $query = DB::table('simpatizantes as s')
+        $baseQuery = DB::table('simpatizantes as s')
+            ->whereIn('s.territorio_id', $territorioIds)
+            ->whereNull('s.deleted_at');
+
+        if ($campanaId) {
+            $baseQuery->where('s.campana_id', $campanaId);
+        }
+        if ($puestoId) {
+            $baseQuery->where('s.puesto_id', $puestoId);
+        }
+        if ($mesa) {
+            $baseQuery->where('s.mesa', $mesa);
+        }
+
+        // Resumen real sobre el conjunto base (antes del filtro de estado/búsqueda)
+        $statsRow = (clone $baseQuery)
+            ->selectRaw("
+                COUNT(*) as total_base,
+                SUM(CASE WHEN s.estado = 'validado' THEN 1 ELSE 0 END) as total_validados,
+                SUM(CASE WHEN s.estado != 'validado' THEN 1 ELSE 0 END) as total_pendientes,
+                SUM(CASE WHEN s.ha_votado = 1 THEN 1 ELSE 0 END) as total_votaron
+            ")
+            ->first();
+
+        $query = (clone $baseQuery)
             ->leftJoin('puestos_votacion as p', 's.puesto_id', '=', 'p.id')
             ->leftJoin('territorios as t', 's.territorio_id', '=', 't.id')
-            ->whereIn('s.territorio_id', $territorioIds)
-            ->whereNull('s.deleted_at')
             ->select(
                 's.id',
                 's.nombres',
                 's.apellidos',
                 's.estado',
                 's.mesa',
+                's.ha_votado',
+                's.hora_voto',
                 's.territorio_id',
                 't.nombre as territorio_nombre',
                 's.puesto_id',
@@ -751,20 +863,26 @@ class MapaController extends Controller
                 's.created_at'
             );
 
-        if ($campanaId) {
-            $query->where('s.campana_id', $campanaId);
+        if (!empty($estado)) {
+            $query->where('s.estado', $estado);
         }
-        if ($puestoId) {
-            $query->where('s.puesto_id', $puestoId);
-        }
-        if ($mesa) {
-            $query->where('s.mesa', $mesa);
+
+        if ($buscar !== '') {
+            $query->where(function ($q) use ($buscar) {
+                $q->where('s.nombres', 'LIKE', "%{$buscar}%")
+                  ->orWhere('s.apellidos', 'LIKE', "%{$buscar}%")
+                  ->orWhereRaw("CONCAT(s.nombres, ' ', s.apellidos) LIKE ?", ["%{$buscar}%"]);
+
+                if (is_numeric($buscar)) {
+                    $hash = (new Simpatizante)->generateBlindIndex($buscar);
+                    $q->orWhere('s.cedula_hash', $hash);
+                }
+            });
         }
 
         $query->orderBy('s.apellidos')->orderBy('s.nombres');
 
-        $total  = $query->count();
-        $items  = $query->paginate($porPagina);
+        $items = $query->paginate($porPagina, ['*'], 'page', $pagina);
 
         $data = collect($items->items())->map(fn($s) => [
             'id'                => $s->id,
@@ -773,6 +891,8 @@ class MapaController extends Controller
             'apellidos'         => $s->apellidos,
             'estado'            => $s->estado,
             'mesa'              => $s->mesa,
+            'ha_votado'         => (bool) $s->ha_votado,
+            'hora_voto'         => $s->hora_voto ? substr((string) $s->hora_voto, 11, 5) : null,
             'territorio_id'     => $s->territorio_id,
             'territorio_nombre' => $s->territorio_nombre,
             'puesto_id'         => $s->puesto_id,
@@ -784,10 +904,14 @@ class MapaController extends Controller
         return response()->json([
             'data' => $data,
             'meta' => [
-                'total'         => $total,
-                'pagina_actual' => $items->currentPage(),
-                'total_paginas' => $items->lastPage(),
-                'por_pagina'    => $porPagina,
+                'total'            => $items->total(),
+                'total_base'       => (int) ($statsRow->total_base ?? 0),
+                'total_validados'  => (int) ($statsRow->total_validados ?? 0),
+                'total_pendientes' => (int) ($statsRow->total_pendientes ?? 0),
+                'total_votaron'    => (int) ($statsRow->total_votaron ?? 0),
+                'pagina_actual'    => $items->currentPage(),
+                'total_paginas'    => $items->lastPage(),
+                'por_pagina'       => $porPagina,
             ],
         ]);
     }

@@ -2,44 +2,20 @@
 
 namespace App\Traits;
 
-use Illuminate\Support\Facades\Crypt;
+use App\Services\EncryptionService;
 
 trait HasEncryptedFields
 {
     /**
-     * Cifrar un campo.
+     * Cifrar un campo delegando a EncryptionService (AES-256-GCM).
      */
     public function encryptField(string $value): string
     {
-        $key = config('encryption.field_key');
-        
-        if (empty($key)) {
-            throw new \RuntimeException('Field encryption key not configured');
-        }
-
-        // Generar IV aleatorio
-        $iv = random_bytes(16);
-        
-        // Cifrar usando AES-256-GCM
-        $ciphertext = openssl_encrypt(
-            $value,
-            'aes-256-gcm',
-            base64_decode($key),
-            OPENSSL_RAW_DATA,
-            $iv,
-            $tag
-        );
-
-        if ($ciphertext === false) {
-            throw new \RuntimeException('Encryption failed');
-        }
-
-        // Retornar: IV + Tag + Ciphertext (todo en base64)
-        return base64_encode($iv . $tag . $ciphertext);
+        return app(EncryptionService::class)->encrypt($value);
     }
 
     /**
-     * Descifrar un campo.
+     * Descifrar un campo delegando a EncryptionService.
      */
     public function decryptField(?string $encrypted): ?string
     {
@@ -47,36 +23,9 @@ trait HasEncryptedFields
             return null;
         }
 
-        $key = config('encryption.field_key');
-        
-        if (empty($key)) {
-            throw new \RuntimeException('Field encryption key not configured');
-        }
-
         try {
-            $data = base64_decode($encrypted);
-            
-            // Extraer IV (16 bytes), Tag (16 bytes) y Ciphertext
-            $iv = substr($data, 0, 16);
-            $tag = substr($data, 16, 16);
-            $ciphertext = substr($data, 32);
-
-            $plaintext = openssl_decrypt(
-                $ciphertext,
-                'aes-256-gcm',
-                base64_decode($key),
-                OPENSSL_RAW_DATA,
-                $iv,
-                $tag
-            );
-
-            if ($plaintext === false) {
-                throw new \RuntimeException('Decryption failed');
-            }
-
-            return $plaintext;
+            return app(EncryptionService::class)->decrypt($encrypted);
         } catch (\Exception $e) {
-            \Log::error('Decryption error: ' . $e->getMessage());
             return null;
         }
     }
@@ -86,13 +35,7 @@ trait HasEncryptedFields
      */
     public function generateBlindIndex(string $value): string
     {
-        $key = config('encryption.cedula_hash_key');
-        
-        if (empty($key)) {
-            throw new \RuntimeException('Cedula hash key not configured');
-        }
-
-        return hash_hmac('sha256', $value, $key);
+        return app(EncryptionService::class)->generateBlindIndex($value);
     }
 
     /**
@@ -112,7 +55,6 @@ trait HasEncryptedFields
         static::saving(function ($model) {
             foreach ($model->getEncryptedFields() as $field) {
                 if (isset($model->attributes[$field]) && !empty($model->attributes[$field])) {
-                    // Solo cifrar si no está ya cifrado (comprobar longitud base64)
                     if (!self::looksEncrypted($model->attributes[$field])) {
                         $model->attributes[$field] = $model->encryptField($model->attributes[$field]);
                     }
@@ -126,7 +68,6 @@ trait HasEncryptedFields
      */
     protected static function looksEncrypted(string $value): bool
     {
-        // Un valor cifrado en base64 con IV+Tag+Ciphertext tiene mínimo ~60 caracteres
-        return strlen($value) > 50 && base64_decode($value, true) !== false;
+        return app(EncryptionService::class)->looksEncrypted($value);
     }
 }

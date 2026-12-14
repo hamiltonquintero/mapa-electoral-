@@ -35,6 +35,20 @@ const router = createRouter({
           component: () => import('@/views/mapa/MapaView.vue'),
           meta: { title: 'Mapa Electoral', transition: 'fade' },
         },
+        /* Base de Datos Power BI / Excel */
+        {
+          path: 'power-bi',
+          name: 'power-bi',
+          component: () => import('@/views/powerbi/PowerBIView.vue'),
+          meta: { title: 'Base de Datos (Power BI / Excel)', transition: 'fade' },
+        },
+        /* Estructura de Mando y Directorio de Líderes */
+        {
+          path: 'estructura-mando',
+          name: 'estructura-mando',
+          component: () => import('@/views/mando/EstructuraMandoView.vue'),
+          meta: { title: 'Líderes, Estructura de Mando y Balance', transition: 'fade' },
+        },
         /* Simpatizantes */
         {
           path: 'simpatizantes',

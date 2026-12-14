@@ -8,92 +8,150 @@ use Illuminate\Support\Facades\DB;
 class TerritorioSeeder extends Seeder
 {
     /**
+     * Códigos DIVIPOLA de la Subregión Centro Sur de Caldas.
+     */
+    public const CODIGOS_CENTRO_SUR = ['17001', '17873', '17174', '17524', '17486'];
+
+    /**
      * Run the database seeds.
      */
     public function run(): void
     {
-        // Si ya existen territorios, no duplicar
-        $existente = DB::table('territorios')->where('tipo', 'departamento')->where('nombre', 'Caldas')->first();
+        // 1. Departamento / Subregión Raíz (Caldas - Centro Sur)
+        $existente = DB::table('territorios')->where('tipo', 'departamento')->first();
+
         if ($existente) {
-            $this->command?->info('✓ Territorios de Caldas ya existen (' . DB::table('territorios')->count() . ' territorios).');
-            return;
-        }
+            $caldas = $existente->id;
+            DB::table('territorios')->where('id', $caldas)->update([
+                'nombre' => 'Caldas (Centro Sur)',
+                'centroide_lat' => 5.0689,
+                'centroide_lng' => -75.5174,
+                'updated_at' => now(),
+            ]);
 
-        // 1. Departamento de Caldas
-        $caldas = DB::table('territorios')->insertGetId([
-            'padre_id' => null,
-            'tipo' => 'departamento',
-            'nombre' => 'Caldas',
-            'codigo_divipola' => '17',
-            'centroide_lat' => 5.0689,
-            'centroide_lng' => -75.5174,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            // Eliminar municipios fuera de Centro Sur y sus dependencias
+            $municipiosFueraIds = DB::table('territorios')
+                ->where('padre_id', $caldas)
+                ->where('tipo', 'municipio')
+                ->whereNotIn('codigo_divipola', self::CODIGOS_CENTRO_SUR)
+                ->pluck('id')
+                ->toArray();
 
-        // 2. Municipios principales de Caldas
-        $municipios = [
-            ['nombre' => 'Manizales', 'codigo' => '17001', 'lat' => 5.0703, 'lng' => -75.5138],
-            ['nombre' => 'Villamaría', 'codigo' => '17873', 'lat' => 5.0419, 'lng' => -75.5114],
-            ['nombre' => 'Chinchiná', 'codigo' => '17174', 'lat' => 4.9825, 'lng' => -75.6036],
-            ['nombre' => 'Palestina', 'codigo' => '17524', 'lat' => 5.0508, 'lng' => -75.4244],
-            ['nombre' => 'Neira', 'codigo' => '17486', 'lat' => 5.1675, 'lng' => -75.5194],
-            ['nombre' => 'La Dorada', 'codigo' => '17380', 'lat' => 5.4508, 'lng' => -74.6656],
-            ['nombre' => 'Aguadas', 'codigo' => '17013', 'lat' => 5.6114, 'lng' => -75.4539],
-            ['nombre' => 'Anserma', 'codigo' => '17042', 'lat' => 5.2394, 'lng' => -75.7844],
-            ['nombre' => 'Aranzazu', 'codigo' => '17050', 'lat' => 5.2642, 'lng' => -75.4867],
-            ['nombre' => 'Belalcázar', 'codigo' => '17088', 'lat' => 5.1983, 'lng' => -75.9042],
-            ['nombre' => 'Filadelfia', 'codigo' => '17272', 'lat' => 5.3083, 'lng' => -75.5711],
-            ['nombre' => 'Manzanares', 'codigo' => '17433', 'lat' => 5.2544, 'lng' => -75.1539],
-            ['nombre' => 'Marmato', 'codigo' => '17442', 'lat' => 5.4761, 'lng' => -75.6711],
-            ['nombre' => 'Marquetalia', 'codigo' => '17444', 'lat' => 5.2989, 'lng' => -75.0397],
-            ['nombre' => 'Marulanda', 'codigo' => '17446', 'lat' => 5.2786, 'lng' => -75.2281],
-            ['nombre' => 'Pácora', 'codigo' => '17513', 'lat' => 5.5244, 'lng' => -75.4661],
-            ['nombre' => 'Pensilvania', 'codigo' => '17541', 'lat' => 5.3989, 'lng' => -75.1619],
-            ['nombre' => 'Riosucio', 'codigo' => '17614', 'lat' => 5.4211, 'lng' => -75.7036],
-            ['nombre' => 'Risaralda', 'codigo' => '17616', 'lat' => 5.1964, 'lng' => -75.7194],
-            ['nombre' => 'Salamina', 'codigo' => '17653', 'lat' => 5.4069, 'lng' => -75.4872],
-            ['nombre' => 'Samaná', 'codigo' => '17662', 'lat' => 5.4389, 'lng' => -75.0097],
-            ['nombre' => 'San José', 'codigo' => '17665', 'lat' => 5.0956, 'lng' => -75.7631],
-            ['nombre' => 'Supía', 'codigo' => '17777', 'lat' => 5.4558, 'lng' => -75.6481],
-            ['nombre' => 'Victoria', 'codigo' => '17867', 'lat' => 5.3244, 'lng' => -74.9308],
-            ['nombre' => 'Viterbo', 'codigo' => '17877', 'lat' => 5.0697, 'lng' => -75.8819],
-        ];
+            if (!empty($municipiosFueraIds)) {
+                $hijosFueraIds = DB::table('territorios')
+                    ->whereIn('padre_id', $municipiosFueraIds)
+                    ->pluck('id')
+                    ->toArray();
 
-        $municipiosIds = [];
-        foreach ($municipios as $mun) {
-            $municipiosIds[$mun['nombre']] = DB::table('territorios')->insertGetId([
-                'padre_id' => $caldas,
-                'tipo' => 'municipio',
-                'nombre' => $mun['nombre'],
-                'codigo_divipola' => $mun['codigo'],
-                'centroide_lat' => $mun['lat'],
-                'centroide_lng' => $mun['lng'],
+                $todosFueraIds = array_merge($municipiosFueraIds, $hijosFueraIds);
+
+                DB::table('simpatizantes')->whereIn('territorio_id', $todosFueraIds)->delete();
+                DB::table('puestos_votacion')->whereIn('territorio_id', $todosFueraIds)->delete();
+                DB::table('usuario_territorio')->whereIn('territorio_id', $todosFueraIds)->delete();
+                if (!empty($hijosFueraIds)) {
+                    DB::table('territorios')->whereIn('id', $hijosFueraIds)->delete();
+                }
+                DB::table('territorios')->whereIn('id', $municipiosFueraIds)->delete();
+            }
+
+            // Limpiar sub-zonas antiguas de los 5 municipios para recrearlas con la estructura oficial DIVIPOLE
+            $muniCentroSurIds = DB::table('territorios')
+                ->where('padre_id', $caldas)
+                ->where('tipo', 'municipio')
+                ->pluck('id')
+                ->toArray();
+
+            if (!empty($muniCentroSurIds)) {
+                $zonasAntiguasIds = DB::table('territorios')
+                    ->whereIn('padre_id', $muniCentroSurIds)
+                    ->pluck('id')
+                    ->toArray();
+                if (!empty($zonasAntiguasIds)) {
+                    DB::table('territorios')->whereIn('padre_id', $zonasAntiguasIds)->delete();
+                    DB::table('territorios')->whereIn('id', $zonasAntiguasIds)->delete();
+                }
+            }
+        } else {
+            $caldas = DB::table('territorios')->insertGetId([
+                'padre_id' => null,
+                'tipo' => 'departamento',
+                'nombre' => 'Caldas (Centro Sur)',
+                'codigo_divipola' => '17',
+                'centroide_lat' => 5.0689,
+                'centroide_lng' => -75.5174,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
         }
 
-        // 3. Comunas/Zonas de Manizales
+        // 2. Municipios de la Subregión Centro Sur de Caldas (5 municipios con centroides exactos DIVIPOLE)
+        $municipios = [
+            ['nombre' => 'Manizales',  'codigo' => '17001', 'lat' => 5.0689, 'lng' => -75.5174],
+            ['nombre' => 'Villamaría', 'codigo' => '17873', 'lat' => 5.0445, 'lng' => -75.5145],
+            ['nombre' => 'Chinchiná',  'codigo' => '17174', 'lat' => 4.9835, 'lng' => -75.6067],
+            ['nombre' => 'Palestina',  'codigo' => '17524', 'lat' => 5.0196, 'lng' => -75.6244],
+            ['nombre' => 'Neira',      'codigo' => '17486', 'lat' => 5.1650, 'lng' => -75.5193],
+        ];
+
+        $municipiosIds = [];
+        foreach ($municipios as $mun) {
+            $muniExistente = DB::table('territorios')
+                ->where('padre_id', $caldas)
+                ->where('codigo_divipola', $mun['codigo'])
+                ->first();
+
+            if ($muniExistente) {
+                DB::table('territorios')->where('id', $muniExistente->id)->update([
+                    'nombre' => $mun['nombre'],
+                    'centroide_lat' => $mun['lat'],
+                    'centroide_lng' => $mun['lng'],
+                    'updated_at' => now(),
+                ]);
+                $municipiosIds[$mun['nombre']] = $muniExistente->id;
+            } else {
+                $municipiosIds[$mun['nombre']] = DB::table('territorios')->insertGetId([
+                    'padre_id' => $caldas,
+                    'tipo' => 'municipio',
+                    'nombre' => $mun['nombre'],
+                    'codigo_divipola' => $mun['codigo'],
+                    'centroide_lat' => $mun['lat'],
+                    'centroide_lng' => $mun['lng'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+        }
+
+        // 3. Comunas y Corregimientos de Manizales (con centroides reales calculados desde los 92 puestos oficiales DIVIPOLE)
         $zonasManizales = [
-            ['nombre' => 'Comuna Atardeceres', 'lat' => 5.0450, 'lng' => -75.4850],
-            ['nombre' => 'Comuna Cumanday', 'lat' => 5.0525, 'lng' => -75.5100],
-            ['nombre' => 'Comuna Estación', 'lat' => 5.0685, 'lng' => -75.5100],
-            ['nombre' => 'Comuna Ciudadela del Norte', 'lat' => 5.0835, 'lng' => -75.4980],
-            ['nombre' => 'Comuna Ecoturistico Cerro de Oro', 'lat' => 5.0580, 'lng' => -75.5250],
-            ['nombre' => 'Comuna La Fuente', 'lat' => 5.0615, 'lng' => -75.5065],
-            ['nombre' => 'Comuna La Macarena', 'lat' => 5.0755, 'lng' => -75.5145],
-            ['nombre' => 'Comuna Palogrande', 'lat' => 5.0680, 'lng' => -75.4950],
-            ['nombre' => 'Comuna San José', 'lat' => 5.0730, 'lng' => -75.5195],
-            ['nombre' => 'Comuna Universitaria', 'lat' => 5.0590, 'lng' => -75.4880],
-            ['nombre' => 'Comuna Tesorito', 'lat' => 5.0890, 'lng' => -75.5050],
+            // 12 Comunas Urbanas
+            ['nombre' => 'Comuna 1 Atardeceres',           'tipo' => 'barrio',        'lat' => 5.0772, 'lng' => -75.5316],
+            ['nombre' => 'Comuna 2 San José',              'tipo' => 'barrio',        'lat' => 5.0727, 'lng' => -75.5143],
+            ['nombre' => 'Comuna 3 Cumanday',              'tipo' => 'barrio',        'lat' => 5.0679, 'lng' => -75.5139],
+            ['nombre' => 'Comuna 4 La Estación',           'tipo' => 'barrio',        'lat' => 5.0658, 'lng' => -75.4986],
+            ['nombre' => 'Comuna 5 Ciudadela del Norte',   'tipo' => 'barrio',        'lat' => 5.0805, 'lng' => -75.4930],
+            ['nombre' => 'Comuna 6 Ecotur Cerro de Oro',   'tipo' => 'barrio',        'lat' => 5.0583, 'lng' => -75.4770],
+            ['nombre' => 'Comuna 7 Tesorito',              'tipo' => 'barrio',        'lat' => 5.0323, 'lng' => -75.4565],
+            ['nombre' => 'Comuna 8 Palogrande',            'tipo' => 'barrio',        'lat' => 5.0570, 'lng' => -75.4892],
+            ['nombre' => 'Comuna 9 Universitaria',         'tipo' => 'barrio',        'lat' => 5.0493, 'lng' => -75.4996],
+            ['nombre' => 'Comuna 10 La Fuente',            'tipo' => 'barrio',        'lat' => 5.0611, 'lng' => -75.5099],
+            ['nombre' => 'Comuna 11 La Macarena',          'tipo' => 'barrio',        'lat' => 5.0625, 'lng' => -75.5216],
+            ['nombre' => 'Comuna 12 Nuevo Horizonte',      'tipo' => 'barrio',        'lat' => 5.0698, 'lng' => -75.4899],
+            // 7 Corregimientos Rurales
+            ['nombre' => 'Corregimiento 1 Colombia',       'tipo' => 'corregimiento', 'lat' => 5.1606, 'lng' => -75.6625],
+            ['nombre' => 'Corregimiento 2 La Cristalina',  'tipo' => 'corregimiento', 'lat' => 5.1246, 'lng' => -75.5900],
+            ['nombre' => 'Corregimiento 3 El Remanso',     'tipo' => 'corregimiento', 'lat' => 5.1013, 'lng' => -75.5695],
+            ['nombre' => 'Corregimiento 4 Panorama',       'tipo' => 'corregimiento', 'lat' => 5.0565, 'lng' => -75.5622],
+            ['nombre' => 'Corregimiento 5 Corredor Agro',  'tipo' => 'corregimiento', 'lat' => 5.0129, 'lng' => -75.5555],
+            ['nombre' => 'Corregimiento 6 El Manantial',   'tipo' => 'corregimiento', 'lat' => 5.1009, 'lng' => -75.5124],
+            ['nombre' => 'Corregimiento 7 Rioblanco',      'tipo' => 'corregimiento', 'lat' => 5.0762, 'lng' => -75.3444],
         ];
 
         $comunasManizalesIds = [];
         foreach ($zonasManizales as $zona) {
             $comunasManizalesIds[$zona['nombre']] = DB::table('territorios')->insertGetId([
                 'padre_id' => $municipiosIds['Manizales'],
-                'tipo' => 'barrio',
+                'tipo' => $zona['tipo'],
                 'nombre' => $zona['nombre'],
                 'codigo_divipola' => null,
                 'centroide_lat' => $zona['lat'],
@@ -103,7 +161,7 @@ class TerritorioSeeder extends Seeder
             ]);
         }
 
-        // 4. Barrios de la Comuna Palogrande (ejemplo detallado)
+        // 4. Barrios de la Comuna 8 Palogrande (ejemplo detallado)
         $barriosPalogrande = [
             ['nombre' => 'Palogrande', 'lat' => 5.0685, 'lng' => -75.4945],
             ['nombre' => 'Palermo', 'lat' => 5.0655, 'lng' => -75.4920],
@@ -114,7 +172,7 @@ class TerritorioSeeder extends Seeder
 
         foreach ($barriosPalogrande as $barrio) {
             DB::table('territorios')->insert([
-                'padre_id' => $comunasManizalesIds['Comuna Palogrande'],
+                'padre_id' => $comunasManizalesIds['Comuna 8 Palogrande'],
                 'tipo' => 'barrio',
                 'nombre' => $barrio['nombre'],
                 'codigo_divipola' => null,
@@ -125,18 +183,18 @@ class TerritorioSeeder extends Seeder
             ]);
         }
 
-        // 5. Zonas de Villamaría
+        // 5. Zonas de Villamaría (coordenadas reales según tabla DIVIPOLE)
         $zonasVillamaria = [
-            ['nombre' => 'Zona Centro', 'lat' => 5.0419, 'lng' => -75.5114],
-            ['nombre' => 'Zona Norte', 'lat' => 5.0480, 'lng' => -75.5090],
-            ['nombre' => 'Zona Sur', 'lat' => 5.0360, 'lng' => -75.5130],
-            ['nombre' => 'Gallinazo', 'lat' => 5.0280, 'lng' => -75.5200],
+            ['nombre' => 'Zona 1 Urbana',        'tipo' => 'barrio', 'lat' => 5.0443, 'lng' => -75.5121],
+            ['nombre' => 'Zona 2 Urbana',        'tipo' => 'barrio', 'lat' => 5.0442, 'lng' => -75.5177],
+            ['nombre' => 'Zona 3 La Florida',    'tipo' => 'barrio', 'lat' => 5.0344, 'lng' => -75.4846],
+            ['nombre' => 'Zona Rural (Veredas)', 'tipo' => 'vereda', 'lat' => 4.9854, 'lng' => -75.5078],
         ];
 
         foreach ($zonasVillamaria as $zona) {
             DB::table('territorios')->insert([
                 'padre_id' => $municipiosIds['Villamaría'],
-                'tipo' => 'barrio',
+                'tipo' => $zona['tipo'],
                 'nombre' => $zona['nombre'],
                 'codigo_divipola' => null,
                 'centroide_lat' => $zona['lat'],
@@ -146,18 +204,57 @@ class TerritorioSeeder extends Seeder
             ]);
         }
 
-        // 6. Zonas de Chinchiná
+        // 6. Zonas de Chinchiná (sin Santágueda, que pertenece a Palestina)
         $zonasChinchina = [
-            ['nombre' => 'Zona Centro', 'lat' => 4.9825, 'lng' => -75.6036],
-            ['nombre' => 'Zona Norte', 'lat' => 4.9880, 'lng' => -75.6010],
-            ['nombre' => 'Zona Sur', 'lat' => 4.9770, 'lng' => -75.6060],
-            ['nombre' => 'Santágueda', 'lat' => 4.9750, 'lng' => -75.6150],
+            ['nombre' => 'Zona 1 Urbana',        'tipo' => 'barrio', 'lat' => 4.9855, 'lng' => -75.6096],
+            ['nombre' => 'Zona 2 Urbana',        'tipo' => 'barrio', 'lat' => 4.9790, 'lng' => -75.6030],
+            ['nombre' => 'Zona Rural (Veredas)', 'tipo' => 'vereda', 'lat' => 4.9683, 'lng' => -75.6904],
         ];
 
         foreach ($zonasChinchina as $zona) {
             DB::table('territorios')->insert([
                 'padre_id' => $municipiosIds['Chinchiná'],
-                'tipo' => 'barrio',
+                'tipo' => $zona['tipo'],
+                'nombre' => $zona['nombre'],
+                'codigo_divipola' => null,
+                'centroide_lat' => $zona['lat'],
+                'centroide_lng' => $zona['lng'],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        // 7. Zonas de Palestina (Cabecera, Corregimiento Arauca, La Plata y Santágueda)
+        $zonasPalestina = [
+            ['nombre' => 'Cabecera Municipal',   'tipo' => 'barrio',        'lat' => 5.0196, 'lng' => -75.6244],
+            ['nombre' => 'Corregimiento Arauca', 'tipo' => 'corregimiento', 'lat' => 5.1113, 'lng' => -75.7018],
+            ['nombre' => 'Vereda La Plata',      'tipo' => 'vereda',        'lat' => 5.0381, 'lng' => -75.6790],
+            ['nombre' => 'Vereda Santágueda',    'tipo' => 'vereda',        'lat' => 5.0852, 'lng' => -75.6807],
+        ];
+
+        foreach ($zonasPalestina as $zona) {
+            DB::table('territorios')->insert([
+                'padre_id' => $municipiosIds['Palestina'],
+                'tipo' => $zona['tipo'],
+                'nombre' => $zona['nombre'],
+                'codigo_divipola' => null,
+                'centroide_lat' => $zona['lat'],
+                'centroide_lng' => $zona['lng'],
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        // 8. Zonas de Neira (Zona Urbana y Veredas Rurales)
+        $zonasNeira = [
+            ['nombre' => 'Zona Urbana',          'tipo' => 'barrio', 'lat' => 5.1650, 'lng' => -75.5193],
+            ['nombre' => 'Zona Rural (Veredas)', 'tipo' => 'vereda', 'lat' => 5.1886, 'lng' => -75.5550],
+        ];
+
+        foreach ($zonasNeira as $zona) {
+            DB::table('territorios')->insert([
+                'padre_id' => $municipiosIds['Neira'],
+                'tipo' => $zona['tipo'],
                 'nombre' => $zona['nombre'],
                 'codigo_divipola' => null,
                 'centroide_lat' => $zona['lat'],

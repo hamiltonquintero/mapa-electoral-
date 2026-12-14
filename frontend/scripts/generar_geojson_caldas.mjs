@@ -27,9 +27,10 @@ console.log(`Descargado: ${(raw.length / 1024).toFixed(0)} KB`)
 const colombia = JSON.parse(raw)
 console.log(`Total municipios Colombia: ${colombia.features.length}`)
 
-// Filtrar Caldas DPTO="17"
-const caldas = colombia.features.filter(f => f.properties.DPTO === '17')
-console.log(`Municipios Caldas: ${caldas.length}`)
+// Filtrar Subregión Centro Sur de Caldas (Manizales, Villamaría, Chinchiná, Palestina, Neira)
+const CODIGOS_CENTRO_SUR = ['17001', '17873', '17174', '17524', '17486']
+const caldas = colombia.features.filter(f => CODIGOS_CENTRO_SUR.includes(f.properties.MPIOS))
+console.log(`Municipios Centro Sur Caldas: ${caldas.length}`)
 
 // Simplificar propiedades
 const features = caldas.map(f => ({

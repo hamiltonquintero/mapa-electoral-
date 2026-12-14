@@ -6,26 +6,19 @@
       <MapaInteractivo
         ref="mapaInteractivoRef"
         :hijos="mapa.hijos"
-        :puestos="mapa.puestos"
+        :puestos="mapa.puestosFiltrados"
         :territorio-actual="mapa.territorioActual"
         :nivel="mapa.nivel"
         :panel-open="panelOpen"
+        :filtros="mapa.filtros"
+        @toggle-panel="panelOpen = !panelOpen"
         @click-territorio="onClickTerritorio"
         @click-puesto="abrirPuesto"
+        @ver-simpatizantes-territorio="abrirSimpatizantes"
+        @nuevo-simpatizante="irANuevoSimpatizante"
+        @update-filtros="mapa.setFiltros"
+        @limpiar-filtros="mapa.limpiarFiltros"
       />
-
-      <!-- Botón flotante para abrir/cerrar panel de zonas y métricas -->
-      <button
-        class="absolute top-3 left-3 z-[998] bg-white/95 hover:bg-white text-gray-800 text-xs font-bold py-2 px-3 rounded-full shadow-lg border border-gray-200/80 flex items-center gap-1.5 transition hover:scale-105 backdrop-blur-md cursor-pointer"
-        @click="panelOpen = !panelOpen"
-        :title="panelOpen ? 'Ocultar panel' : 'Ver desglose de zonas y puestos'"
-      >
-        <span class="text-sm font-normal">{{ panelOpen ? '✕' : '☰' }}</span>
-        <span>{{ panelOpen ? 'Cerrar' : 'Zonas y Métricas' }}</span>
-        <span v-if="!panelOpen && (mapa.hijos.length || mapa.puestos.length)" class="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
-          {{ mapa.puestos.length || mapa.hijos.length }}
-        </span>
-      </button>
 
       <!-- Error banner si ocurre -->
       <div
@@ -64,7 +57,7 @@
             :breadcrumb="mapa.breadcrumb"
             :hijos="mapa.hijos"
             :estadisticas="mapa.estadisticas"
-            :puestos="mapa.puestos"
+            :puestos="mapa.puestosFiltrados"
             :filtros="mapa.filtros"
             @navegar="onClickTerritorio"
             @update-filtros="mapa.setFiltros"
@@ -86,9 +79,11 @@
     <PuestoDrawer
       v-if="puestoSeleccionado"
       :puesto="puestoSeleccionado"
+      :territorio-id="mapa.territorioActual?.id"
       :filtros="mapa.filtros"
       @close="puestoSeleccionado = null"
       @ver-simpatizantes="abrirSimpatizantesPuesto"
+      @nuevo-simpatizante="irANuevoSimpatizante"
     />
 
     <!-- ── Panel de simpatizantes ─────────────────────────────── -->
@@ -101,6 +96,8 @@
       :mesa="panelSimpatizantes.mesa"
       :campana-id="mapa.filtros.campana_id"
       @close="panelSimpatizantes.visible = false"
+      @nuevo-simpatizante="irANuevoSimpatizante"
+      @clear-mesa="panelSimpatizantes.mesa = null"
     />
 
     <!-- ── Modal Spotlight Universal (Ctrl + K) ───────────────── -->
@@ -115,13 +112,16 @@
 
 <script setup>
 import { ref, reactive, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useMapaStore } from '@/stores/mapa'
-import MapaInteractivo    from '@/components/mapa/MapaInteractivo.vue'
-import PanelLateral       from '@/components/mapa/PanelLateral.vue'
-import PuestoDrawer       from '@/components/mapa/PuestoDrawer.vue'
-import SimpatizantesPanel from '@/components/mapa/SimpatizantesPanel.vue'
-import SpotlightModal     from '@/components/mapa/SpotlightModal.vue'
+import MapaInteractivo     from '@/components/mapa/MapaInteractivo.vue'
+import PanelLateral        from '@/components/mapa/PanelLateral.vue'
+import PuestoDrawer        from '@/components/mapa/PuestoDrawer.vue'
+import SimpatizantesPanel  from '@/components/mapa/SimpatizantesPanel.vue'
+import SpotlightModal      from '@/components/mapa/SpotlightModal.vue'
 
+const router              = useRouter()
+const route               = useRoute()
 const mapa                = useMapaStore()
 const mapaInteractivoRef  = ref(null)
 const panelOpen           = ref(false)
@@ -167,6 +167,17 @@ function abrirSimpatizantesPuesto({ puesto, mesa }) {
   panelSimpatizantes.visible      = true
 }
 
+/* ── Ir al formulario de nuevo simpatizante preseleccionado ── */
+function irANuevoSimpatizante(params = {}) {
+  const query = {}
+  if (params.territorio_id ?? mapa.territorioActual?.id) {
+    query.territorio_id = params.territorio_id ?? mapa.territorioActual?.id
+  }
+  if (params.puesto_id) query.puesto_id = params.puesto_id
+  if (params.mesa)      query.mesa      = params.mesa
+  router.push({ name: 'simpatizante-nuevo', query })
+}
+
 /* ── Manejadores de Selección Spotlight ────────────────────── */
 function onSpotlightTerritorio(t) {
   if (t.id) onClickTerritorio(t.id)
@@ -175,6 +186,15 @@ function onSpotlightTerritorio(t) {
 function onSpotlightPuesto(p) {
   if (p.lat && p.lng) {
     mapaInteractivoRef.value?.flyToCoords(p.lat, p.lng, 16)
+  }
+  puestoSeleccionado.value = p
+}
+
+function onSelectPuestoDesdeTabla(p) {
+  const lat = Number(p.latitud ?? p.lat)
+  const lng = Number(p.longitud ?? p.lng)
+  if (lat && lng) {
+    mapaInteractivoRef.value?.flyToCoords(lat, lng, 16)
   }
   puestoSeleccionado.value = p
 }
@@ -197,8 +217,15 @@ function handleAbrirPuestoDesdeMapa(e) {
   }
 }
 
-onMounted(() => {
-  mapa.navegar(null)
+onMounted(async () => {
+  await mapa.navegar(null)
+  if (route.query.puesto_id) {
+    const idBuscado = Number(route.query.puesto_id)
+    const encontrado = mapa.puestos.find(p => Number(p.id) === idBuscado)
+    if (encontrado) {
+      setTimeout(() => onSelectPuestoDesdeTabla(encontrado), 350)
+    }
+  }
   window.addEventListener('open-spotlight', handleOpenSpotlight)
   window.addEventListener('abrir-puesto-mapa', handleAbrirPuestoDesdeMapa)
 })

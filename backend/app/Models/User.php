@@ -203,119 +203,61 @@ class User extends Authenticatable
     }
 
     /**
-     * Verificar si el usuario tiene acceso a un territorio específico
-     * (incluyendo descendientes)
+     * Verificar si el usuario tiene acceso a un territorio específico.
+     * Usa el HierarchyService con caché para evitar N+1 queries.
      */
     public function hasAccessToTerritorio(string $territorioId): bool
     {
-        // Superadministradores tienen acceso completo
         if ($this->hasRole('Superadministrador')) {
             return true;
         }
 
-        // Si ya tenemos los territorios accesibles calculados (desde middleware)
-        if ($this->getAttribute('accessible_territory_ids')) {
-            return in_array($territorioId, $this->getAttribute('accessible_territory_ids'));
-        }
-
-        // Calcular manualmente sin funciones PostgreSQL
-        $territoriosAsignados = $this->territorios()->pluck('territorios.id')->toArray();
-        
-        if (in_array($territorioId, $territoriosAsignados)) {
-            return true;
-        }
-
-        // Verificar en descendientes recursivamente
-        foreach ($territoriosAsignados as $asignado) {
-            $descendientes = $this->getDescendientesRecursivos($asignado);
-            
-            if (in_array($territorioId, $descendientes)) {
-                return true;
-            }
-        }
-
-        return false;
+        // Usar la lista cacheada si ya está calculada en este request
+        $accesibles = $this->getAccessibleTerritoryIds();
+        return in_array((int) $territorioId, $accesibles);
     }
 
     /**
-     * Obtener descendientes de un territorio recursivamente
-     */
-    private function getDescendientesRecursivos(int $territorioId, array &$result = []): array
-    {
-        $hijos = Territorio::where('padre_id', $territorioId)->pluck('id')->toArray();
-        
-        foreach ($hijos as $hijo) {
-            if (!in_array($hijo, $result)) {
-                $result[] = $hijo;
-                $this->getDescendientesRecursivos($hijo, $result);
-            }
-        }
-        
-        return $result;
-    }
-
-    /**
-     * Verificar si el usuario tiene acceso a una campaña específica
-     */
-    public function hasAccessToCampana(string $campanaId): bool
-    {
-        // Superadministradores tienen acceso completo
-        if ($this->hasRole('Superadministrador')) {
-            return true;
-        }
-
-        // Si ya tenemos las campañas accesibles calculadas (desde middleware)
-        if ($this->getAttribute('accessible_campaign_ids')) {
-            return in_array($campanaId, $this->getAttribute('accessible_campaign_ids'));
-        }
-
-        // Verificar manualmente
-        return $this->campanas()->where('campanas.id', $campanaId)->exists();
-    }
-
-    /**
-     * Obtener todos los territorios accesibles (asignados + descendientes)
+     * Obtener todos los territorios accesibles (asignados + descendientes).
+     * Resultado cacheado 5 min por usuario via HierarchyService.
+     *
+     * @return int[]
      */
     public function getAccessibleTerritoryIds(): array
     {
-        // Si ya están calculados desde middleware
+        // Si ya está en el atributo del request (puesto por TerritoryScope), usarlo
         if ($this->getAttribute('accessible_territory_ids')) {
             return $this->getAttribute('accessible_territory_ids');
         }
 
-        // Superadministradores tienen acceso a todos
-        if ($this->hasRole('Superadministrador')) {
-            return Territorio::pluck('id')->toArray();
-        }
-
-        // Calcular
-        $territoriosAsignados = $this->territorios()->pluck('territorios.id')->toArray();
-        
-        if (empty($territoriosAsignados)) {
-            return [];
-        }
-
-        $todosLosTerritorios = $territoriosAsignados;
-
-        foreach ($territoriosAsignados as $territorioId) {
-            $descendientes = $this->getDescendientesRecursivos($territorioId);
-            $todosLosTerritorios = array_merge($todosLosTerritorios, $descendientes);
-        }
-
-        return array_unique($todosLosTerritorios);
+        return app(\App\Services\HierarchyService::class)->getAccessibleTerritoryIds($this);
     }
 
     /**
-     * Obtener todas las campañas accesibles
+     * Verificar si el usuario tiene acceso a una campaña específica.
+     */
+    public function hasAccessToCampana(string $campanaId): bool
+    {
+        if ($this->hasRole('Superadministrador')) {
+            return true;
+        }
+
+        if ($this->getAttribute('accessible_campaign_ids')) {
+            return in_array($campanaId, $this->getAttribute('accessible_campaign_ids'));
+        }
+
+        return $this->campanas()->where('campanas.id', $campanaId)->exists();
+    }
+
+    /**
+     * Obtener todas las campañas accesibles.
      */
     public function getAccessibleCampaignIds(): array
     {
-        // Si ya están calculadas desde middleware
         if ($this->getAttribute('accessible_campaign_ids')) {
             return $this->getAttribute('accessible_campaign_ids');
         }
 
-        // Superadministradores tienen acceso a todas
         if ($this->hasRole('Superadministrador')) {
             return Campana::pluck('id')->toArray();
         }

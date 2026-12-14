@@ -46,52 +46,61 @@ class SimpatizanteController extends Controller
             ->with(['territorio', 'puesto', 'lider', 'candidatos', 'lote']);
 
         // Filtros
-        if ($request->has('campana_id')) {
-            $query->enCampana($request->campana_id);
+        if ($request->filled('campana_id')) {
+            $query->enCampana((int) $request->campana_id);
         }
 
-        if ($request->has('territorio_id')) {
-            $query->enTerritorio($request->territorio_id);
+        if ($request->filled('territorio_id')) {
+            // Incluir el territorio seleccionado y todos sus hijos (comunas/barrios/veredas)
+            $idsTerritorio = app(\App\Services\HierarchyService::class)->getDescendientes((int) $request->territorio_id, true);
+            $query->enTerritorios($idsTerritorio);
         }
 
-        if ($request->has('puesto_id')) {
-            $query->enPuesto($request->puesto_id);
+        if ($request->filled('puesto_id')) {
+            $query->enPuesto((int) $request->puesto_id);
         }
 
-        if ($request->has('mesa')) {
-            $query->where('mesa', $request->mesa);
+        if ($request->filled('mesa')) {
+            $query->where('mesa', (int) $request->mesa);
         }
 
-        if ($request->has('estado')) {
+        if ($request->filled('estado')) {
             $query->porEstado($request->estado);
         }
 
-        if ($request->has('lider_id')) {
-            $query->porLider($request->lider_id);
+        if ($request->filled('ha_votado')) {
+            $hv = $request->input('ha_votado');
+            $val = ($hv === 'votaron' || $hv === '1' || $hv === 1 || $hv === true);
+            $query->where('ha_votado', $val);
         }
 
-        if ($request->has('candidato_id')) {
-            $query->apoyaCandidato($request->candidato_id);
+        if ($request->filled('lider_id')) {
+            $query->porLider((int) $request->lider_id);
         }
 
-        if ($request->has('lote_id')) {
-            $query->enLote($request->lote_id);
+        if ($request->filled('candidato_id')) {
+            $query->apoyaCandidato((int) $request->candidato_id);
         }
 
-        if ($request->has('sin_puesto') && $request->sin_puesto) {
+        if ($request->filled('lote_id')) {
+            $query->enLote((int) $request->lote_id);
+        }
+
+        if ($request->boolean('sin_puesto')) {
             $query->sinPuesto();
         }
 
-        if ($request->has('sin_formulario') && $request->sin_formulario) {
+        if ($request->boolean('sin_formulario')) {
             $query->sinFormulario();
         }
 
-        // Búsqueda por nombre o cédula
-        if ($request->has('buscar')) {
-            $buscar = $request->buscar;
+        // Búsqueda por nombre, apellido, nombre completo o cédula
+        if ($request->filled('buscar')) {
+            $buscar = trim((string) $request->buscar);
             $query->where(function ($q) use ($buscar) {
                 $q->where('nombres', 'LIKE', "%{$buscar}%")
-                  ->orWhere('apellidos', 'LIKE', "%{$buscar}%");
+                  ->orWhere('apellidos', 'LIKE', "%{$buscar}%")
+                  ->orWhereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$buscar}%"]);
                 
                 // Si parece una cédula (solo números), buscar por hash
                 if (is_numeric($buscar)) {
@@ -101,13 +110,18 @@ class SimpatizanteController extends Controller
             });
         }
 
-        // Orden
+        // Orden seguro con lista blanca
+        $camposPermitidos = ['created_at', 'updated_at', 'nombres', 'apellidos', 'estado', 'mesa'];
         $ordenCampo = $request->input('orden_campo', 'created_at');
-        $ordenDir = $request->input('orden_dir', 'desc');
+        if (!in_array($ordenCampo, $camposPermitidos, true)) {
+            $ordenCampo = 'created_at';
+        }
+        $ordenDir = strtolower($request->input('orden_dir', 'desc')) === 'asc' ? 'asc' : 'desc';
         $query->orderBy($ordenCampo, $ordenDir);
 
         // Paginación
-        $simpatizantes = $query->paginate($request->input('por_pagina', 50));
+        $porPagina = min((int) $request->input('por_pagina', 50), 200);
+        $simpatizantes = $query->paginate($porPagina);
 
         return SimpatizanteResource::collection($simpatizantes)
             ->response()
@@ -130,7 +144,7 @@ class SimpatizanteController extends Controller
             'creadoPor',
             'actualizadoPor',
             'historialCambios' => function ($query) {
-                $query->orderBy('created_at', 'desc')->limit(10);
+                $query->orderBy('creado_en', 'desc')->limit(10);
             }
         ])->findOrFail($id);
 
@@ -290,6 +304,17 @@ class SimpatizanteController extends Controller
             $simpatizante->fill($validated);
             $simpatizante->actualizado_por = $request->user()->id;
             $simpatizante->save();
+
+            // Persistir historial de cambios
+            foreach ($cambios as $campo => $valores) {
+                $simpatizante->historialCambios()->create([
+                    'user_id'        => $request->user()->id,
+                    'campo'          => $campo,
+                    'valor_anterior' => is_scalar($valores['anterior']) ? (string) $valores['anterior'] : json_encode($valores['anterior']),
+                    'valor_nuevo'    => is_scalar($valores['nuevo']) ? (string) $valores['nuevo'] : json_encode($valores['nuevo']),
+                    'creado_en'      => now(),
+                ]);
+            }
 
             // Actualizar candidatos si se proporcionaron
             if (isset($validated['candidato_ids'])) {

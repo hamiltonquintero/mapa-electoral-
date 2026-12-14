@@ -124,14 +124,20 @@ class AuthController extends Controller
 
         // Si tiene 2FA habilitado, no generar token aún
         if ($user->google2fa_enabled) {
-            // Guardar temporalmente el ID del usuario en sesión
-            session(['pending_2fa_user_id' => $user->id]);
-            
+            // Emitir token temporal firmado (válido 5 min) en lugar de usar sesión PHP
+            // Esto funciona correctamente con SPA en dominio separado (cross-origin)
+            $tempToken = encrypt([
+                'user_id'    => $user->id,
+                'expires_at' => now()->addMinutes(5)->timestamp,
+                'purpose'    => '2fa_pending',
+            ]);
+
             Auditoria::registrar('login_pendiente_2fa', 'usuario', $user->id);
 
             return response()->json([
-                'message' => 'Verificación 2FA requerida',
+                'message'    => 'Verificación 2FA requerida',
                 'requires_2fa' => true,
+                'temp_token' => $tempToken,
             ]);
         }
 
@@ -141,51 +147,50 @@ class AuthController extends Controller
 
     /**
      * Verificar código 2FA (paso 2).
+     * Usa token temporal cifrado en lugar de sesión PHP para funcionar
+     * correctamente con SPA en dominio separado (cross-origin).
      */
     public function verify2FA(Request $request)
     {
         $request->validate([
-            'code' => 'required|string|size:6',
+            'code'       => 'required|string|size:6',
+            'temp_token' => 'required|string',
         ]);
 
-        $userId = session('pending_2fa_user_id');
-
-        if (!$userId) {
-            return response()->json([
-                'message' => 'No hay sesión 2FA pendiente',
-            ], 400);
+        // Descifrar y validar el token temporal
+        try {
+            $payload = decrypt($request->temp_token);
+        } catch (\Exception $e) {
+            return response()->json(['message' => 'Token de verificación inválido'], 400);
         }
 
-        $user = User::find($userId);
+        if (
+            !isset($payload['user_id'], $payload['expires_at'], $payload['purpose']) ||
+            $payload['purpose'] !== '2fa_pending' ||
+            now()->timestamp > $payload['expires_at']
+        ) {
+            return response()->json(['message' => 'Token de verificación expirado o inválido'], 400);
+        }
+
+        $user = User::find($payload['user_id']);
 
         if (!$user || !$user->google2fa_enabled) {
-            session()->forget('pending_2fa_user_id');
-            return response()->json([
-                'message' => 'Usuario inválido',
-            ], 400);
+            return response()->json(['message' => 'Usuario inválido'], 400);
         }
 
-        // Obtener secreto
+        // Obtener secreto y verificar código
         $secret = $this->twoFactorService->getSecret($user);
 
         if (!$secret) {
-            return response()->json([
-                'message' => 'Error al verificar 2FA',
-            ], 500);
+            return response()->json(['message' => 'Error al verificar 2FA'], 500);
         }
 
-        // Verificar código
         if (!$this->twoFactorService->verify($secret, $request->code)) {
             Auditoria::registrar('2fa_fallido', 'usuario', $user->id);
-
-            return response()->json([
-                'message' => 'Código 2FA inválido',
-            ], 401);
+            return response()->json(['message' => 'Código 2FA inválido'], 401);
         }
 
-        // Marcar sesión como verificada
-        session(['2fa_verified' => true]);
-        session()->forget('pending_2fa_user_id');
+        Auditoria::registrar('2fa_exitoso', 'usuario', $user->id);
 
         return $this->completeLogin($user);
     }

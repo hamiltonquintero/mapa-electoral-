@@ -22,17 +22,12 @@ try {
     exit 1
 }
 
-# 2. Insertar puestos reales (si no fue hecho antes)
+# 2. Sincronizar territorios y puestos oficiales DIVIPOLE (Subregión Centro Sur)
 if (-not $SkipPuestos) {
-    Log "`n=== 2/5  Cargando puestos de votación reales ===" "Yellow"
-    $total = & $mysql -u root mapa_electoral -e "SELECT COUNT(*) FROM puestos_votacion" 2>&1
-    if ($total -match "27[0-9]") {
-        Log "✅ Puestos ya cargados ($($total.Trim()))" "Green"
-    } else {
-        Log "Insertando puestos OSM..." "Cyan"
-        Get-Content "$scripts\insertar_puestos_reales.sql" | & $mysql -u root mapa_electoral
-        Log "✅ Puestos insertados" "Green"
-    }
+    Log "`n=== 2/5  Sincronizando territorios y puestos oficiales DIVIPOLE (Centro Sur) ===" "Yellow"
+    & $php "$back\artisan" db:seed --class=TerritorioSeeder --force 2>&1 | ForEach-Object { Log "  $_" }
+    & $php "$back\artisan" db:seed --class=PuestoVotacionSeeder --force 2>&1 | ForEach-Object { Log "  $_" }
+    Log "✅ Puestos oficiales DIVIPOLE cargados" "Green"
 } else {
     Log "`n=== 2/5  Puestos omitidos (SkipPuestos)" "Gray"
 }
