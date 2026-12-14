@@ -164,7 +164,15 @@ class UsuarioController extends Controller
 
     public function roles()
     {
-        $roles = Role::withCount('users')->orderBy('name')->get();
+        $roles = Role::query()
+            ->select('roles.*')
+            ->selectSub(function ($query) {
+                $query->from('model_has_roles')
+                    ->whereColumn('model_has_roles.role_id', 'roles.id')
+                    ->selectRaw('COUNT(*)');
+            }, 'users_count')
+            ->orderBy('name')
+            ->get();
 
         return response()->json(['message' => 'Roles disponibles', 'data' => $roles]);
     }

@@ -5,7 +5,7 @@
       <div>
         <div class="flex items-center gap-2">
           <span class="text-lg">📊</span>
-          <h2 class="text-lg font-extrabold text-slate-900">Sabana General de Simpatizantes (Centro Sur)</h2>
+          <h2 class="text-lg font-extrabold text-slate-900">Sábana General de Simpatizantes (Centro Sur)</h2>
         </div>
         <p class="text-xs text-slate-500 mt-0.5">
           Vista matricial completa estilo Excel / Power BI con todos los campos del registro electoral

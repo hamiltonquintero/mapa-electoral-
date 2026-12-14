@@ -70,7 +70,7 @@ class EstadisticasController extends Controller
         $sinPuesto      = (clone $baseQuery)->whereNull('puesto_id')->count();
         $sinMesa        = (clone $baseQuery)->whereNull('mesa')->count();
         $sinFormulario  = (clone $baseQuery)->whereNull('formulario_id')->count();
-        $totalVotaron   = (clone $baseQuery)->where('ha_votado', 1)->count();
+        $totalVotaron   = (clone $baseQuery)->where('ha_votado', true)->count();
 
         $totalTerritorios = (clone $baseQuery)
             ->distinct('territorio_id')

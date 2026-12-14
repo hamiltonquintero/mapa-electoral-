@@ -183,9 +183,8 @@ class HierarchyService
         }
 
         if (isset($filtros['ha_votado']) && $filtros['ha_votado'] !== '' && $filtros['ha_votado'] !== null) {
-            $haVotadoVal = ($filtros['ha_votado'] === 'votaron' || $filtros['ha_votado'] === '1' || $filtros['ha_votado'] === 1 || $filtros['ha_votado'] === true) ? 1 : 0;
-            $extraConditions .= ' AND s.ha_votado = ?';
-            $bindings[] = $haVotadoVal;
+            $haVotadoBool = ($filtros['ha_votado'] === 'votaron' || $filtros['ha_votado'] === '1' || $filtros['ha_votado'] === 1 || $filtros['ha_votado'] === true);
+            $extraConditions .= $haVotadoBool ? ' AND s.ha_votado = true' : ' AND s.ha_votado = false';
         }
 
         if (!empty($filtros['lider_id'])) {

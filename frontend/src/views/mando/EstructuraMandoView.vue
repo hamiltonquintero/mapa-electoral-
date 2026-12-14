@@ -126,9 +126,9 @@
         </div>
 
         <div class="bg-white rounded-2xl border border-rose-200 p-4 shadow-xs">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-rose-700">Puestos Críticos (Prioridad)</span>
-            <span class="text-xs font-black px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">🔴 Meter trabajo</span>
+            <span class="text-xs font-black px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 whitespace-nowrap flex-shrink-0">🔴 Meter trabajo</span>
           </div>
           <p class="text-2xl font-black text-rose-900 mt-2">
             {{ resumenGlobal.puestosCriticos }} <span class="text-sm font-semibold text-slate-400">de {{ mapa.puestos.length }} puestos</span>

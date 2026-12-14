@@ -188,7 +188,7 @@
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'"
               @click="seleccionarMunicipioSlicer('')"
             >
-              Todos Centro Sur (137)
+              Todos Centro Sur ({{ mapa.puestos.length }})
             </button>
 
             <button
@@ -493,7 +493,7 @@
                   {{ totalesPuestos.meta.toLocaleString('es-CO') }}
                 </td>
                 <td class="border-r border-slate-700 px-3 py-3.5 text-right font-mono text-rose-300 whitespace-nowrap">
-                  -{{ Math.max(0, totalesPuestos.meta - totalesPuestos.simpatizantes).toLocaleString('es-CO') }}
+                  {{ Math.max(0, totalesPuestos.meta - totalesPuestos.simpatizantes) > 0 ? '-' + Math.max(0, totalesPuestos.meta - totalesPuestos.simpatizantes).toLocaleString('es-CO') : '0' }}
                 </td>
                 <td colspan="3" class="px-4 py-3.5 text-left text-xs text-emerald-300">
                   Avance Global: {{ totalesPuestos.meta ? Math.round((totalesPuestos.simpatizantes / totalesPuestos.meta) * 100) : 0 }}% de la meta
@@ -796,11 +796,14 @@ const totalesPuestos = computed(() => {
 })
 
 const pctMujeres = computed(() => {
-  if (!totalesPuestos.value.censo) return 52
+  if (!totalesPuestos.value.censo) return 0
   return Math.round((totalesPuestos.value.mujeres / totalesPuestos.value.censo) * 100)
 })
 
-const pctHombres = computed(() => 100 - pctMujeres.value)
+const pctHombres = computed(() => {
+  if (!totalesPuestos.value.censo) return 0
+  return 100 - pctMujeres.value
+})
 
 /* ── Hoja 2: Consolidado por Municipio y Comuna ── */
 const resumenPorComuna = computed(() => {

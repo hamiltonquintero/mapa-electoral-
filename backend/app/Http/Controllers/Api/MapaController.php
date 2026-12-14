@@ -384,7 +384,7 @@ class MapaController extends Controller
                     puesto_id,
                     COUNT(*) as total,
                     SUM(CASE WHEN estado = 'validado' THEN 1 ELSE 0 END) as validados,
-                    SUM(CASE WHEN ha_votado = 1 THEN 1 ELSE 0 END) as votaron
+                    SUM(CASE WHEN ha_votado = true THEN 1 ELSE 0 END) as votaron
                 ")
                 ->get();
 
@@ -839,7 +839,7 @@ class MapaController extends Controller
                 COUNT(*) as total_base,
                 SUM(CASE WHEN s.estado = 'validado' THEN 1 ELSE 0 END) as total_validados,
                 SUM(CASE WHEN s.estado != 'validado' THEN 1 ELSE 0 END) as total_pendientes,
-                SUM(CASE WHEN s.ha_votado = 1 THEN 1 ELSE 0 END) as total_votaron
+                SUM(CASE WHEN s.ha_votado = true THEN 1 ELSE 0 END) as total_votaron
             ")
             ->first();
 

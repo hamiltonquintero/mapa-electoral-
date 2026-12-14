@@ -209,6 +209,21 @@ export const useMapaStore = defineStore('mapa', () => {
     }
   }
 
+  /* ── Acción pública para cargar puestos (usada en Power BI, Mando y Planillas) ── */
+  async function cargarPuestos(territorioId = null) {
+    await _cargarCampanas()
+    let targetId = territorioId ?? territorioActual.value?.id ?? null
+    if (!targetId) {
+      try {
+        const { data } = await mapaService.resumen(apiParams.value)
+        targetId = data.data?.[0]?.id ?? 1
+      } catch {
+        targetId = 1
+      }
+    }
+    await _cargarPuestos(targetId)
+  }
+
   /* ── Cambiar filtros y recargar (solo recarga API si cambian filtros de servidor) ── */
   function setFiltros(nuevos) {
     const prevApi = JSON.stringify(apiParams.value)
@@ -252,6 +267,6 @@ export const useMapaStore = defineStore('mapa', () => {
     estadisticas, loading, error, filtros, filtrosActivosCount,
     campanas, campanaActual,
     nivel, esMunicipio, esZona,
-    navegar, setFiltros, toggleFiltro, limpiarFiltros, reset,
+    navegar, cargarPuestos, setFiltros, toggleFiltro, limpiarFiltros, reset,
   }
 })

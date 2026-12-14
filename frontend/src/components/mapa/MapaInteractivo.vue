@@ -130,7 +130,10 @@
         <!-- ── Barra de Filtros Rápidos Cruzados (Cross-Filtering en Vivo) ── -->
         <div class="border-t border-gray-100 pt-2 space-y-1.5">
           <div class="flex items-center justify-between text-[10px]">
-            <span class="font-extrabold uppercase tracking-wider text-gray-500">⚡ Filtro en Vivo</span>
+            <span class="font-extrabold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+              <span>⚡ Filtro en Vivo</span>
+              <span v-if="loading" class="inline-block w-3 h-3 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" title="Actualizando datos..." />
+            </span>
             <button
               v-if="tieneFiltrosActivos"
               type="button"
@@ -315,10 +318,10 @@
         :class="capaBase === 'vectorial' ? 'bg-gradient-to-br from-slate-100 via-gray-100 to-slate-200' : ''"
       />
 
-      <!-- ── HUD Flotante en 1 sola línea compacta sobre el mapa ── -->
-      <div class="absolute top-3 left-3 right-3 z-[997] flex items-center justify-between gap-2 pointer-events-none">
+      <!-- ── HUD Flotante compacto sobre el mapa (sin recortes ni desbordes) ── -->
+      <div class="absolute top-3 left-3 right-3 z-[997] flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <!-- Izquierda: Botón Zonas -->
-        <div class="flex items-center gap-1.5 pointer-events-auto">
+        <div class="flex items-center gap-1.5 pointer-events-auto flex-shrink-0">
           <button
             type="button"
             class="bg-white/95 hover:bg-white text-slate-800 text-xs font-bold py-1.5 px-3 rounded-full shadow-lg border border-slate-200/90 flex items-center gap-1.5 transition backdrop-blur-md cursor-pointer whitespace-nowrap"
@@ -342,8 +345,8 @@
           </button>
         </div>
 
-        <!-- Centro: Barra compacta de los 5 Municipios -->
-        <div class="hidden lg:flex items-center gap-0.5 bg-white/95 backdrop-blur-md p-1 rounded-full shadow-lg border border-slate-200/90 pointer-events-auto whitespace-nowrap">
+        <!-- Centro: Barra compacta de los 5 Municipios (con scroll suave si falta ancho) -->
+        <div class="hidden lg:flex items-center gap-0.5 bg-white/95 backdrop-blur-md p-1 rounded-full shadow-lg border border-slate-200/90 pointer-events-auto whitespace-nowrap max-w-full overflow-x-auto scrollbar-none min-w-0">
           <button
             type="button"
             class="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
@@ -487,8 +490,8 @@
       </div>
     </div>
 
-    <!-- ── Barra de Herramientas Tácticas Flotantes (Inferior Izquierda) ── -->
-    <div class="absolute bottom-6 left-4 z-[997] flex flex-col gap-2">
+    <!-- ── Barra de Herramientas Tácticas Flotantes (Arriba del Zoom de Leaflet) ── -->
+    <div class="absolute bottom-24 left-3 z-[997] flex flex-col gap-2">
       <!-- Selector de Capa Base (Claro / War Room / Satélite) -->
       <div class="relative">
         <button
@@ -688,6 +691,8 @@ const props = defineProps({
   hijos:            { type: Array,   default: () => [] },
   puestos:          { type: Array,   default: () => [] },
   territorioActual: { type: Object,  default: null },
+  estadisticas:     { type: Object,  default: null },
+  loading:          { type: Boolean, default: false },
   nivel:            { type: String,  default: 'departamento' },
   panelOpen:        { type: Boolean, default: false },
   filtros:          { type: Object,  default: () => ({}) },
@@ -927,6 +932,9 @@ const esDepartamento = computed(() => !props.territorioActual || props.territori
 const esManizales    = computed(() => norm(props.territorioActual?.nombre) === 'manizales')
 
 const simpatizantesCount = computed(() => {
+  if (props.estadisticas?.total_simpatizantes !== undefined && props.estadisticas?.total_simpatizantes !== null) {
+    return Number(props.estadisticas.total_simpatizantes)
+  }
   if (props.territorioActual && !esDepartamento.value) {
     const direct = props.territorioActual.conteo ?? props.territorioActual.total_simpatizantes
     if (direct !== undefined && direct !== null && direct > 0) return direct
@@ -991,7 +999,7 @@ const mesasDisplay = computed(() => {
 })
 
 const metaTerritorio = computed(() => {
-  if (esDepartamento.value) return 2500
+  if (esDepartamento.value) return 2770
   if (esManizales.value) return 1500
   return Math.max(100, (props.puestos.length || 5) * 35)
 })
@@ -1077,7 +1085,7 @@ const zonasMunicipio = computed(() => {
       mapZonas[k].simpatizantes += (p.conteo ?? p.simpatizantes_count ?? 0)
       mapZonas[k].mesas += (p.total_mesas ?? 1)
     })
-    return Object.values(mapZonas).sort((a, b) => b.simpatizantes - a.simpatizantes || a.nombre.localeCompare(b.nombre))
+    return Object.values(mapZonas).sort((a, b) => b.simpatizantes - a.simpatizantes || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
   }
 
   // 2. Si el municipio tiene hijos en props.hijos (veredas o barrios)
@@ -1089,7 +1097,7 @@ const zonasMunicipio = computed(() => {
       puestos: props.puestos.filter(p => p.territorio_id === h.id),
       simpatizantes: h.conteo || 0,
       mesas: 0,
-    })).sort((a, b) => b.simpatizantes - a.simpatizantes || a.nombre.localeCompare(b.nombre))
+    })).sort((a, b) => b.simpatizantes - a.simpatizantes || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }))
   }
 
   // 3. Si tiene zonas registradas en puestos

@@ -161,10 +161,10 @@
             <div class="flex flex-wrap items-center gap-2">
               <select
                 v-model="puestoFijoPlanillaId"
-                class="bg-slate-900 border border-slate-600 text-white text-xs font-bold rounded-xl px-3 py-1.5 outline-none focus:border-emerald-400 max-w-[290px]"
+                class="bg-slate-900 border border-slate-600 text-white text-xs font-bold rounded-xl px-3 py-1.5 outline-none focus:border-emerald-400 max-w-[350px]"
                 @change="aplicarPuestoFijoATodasLasFilas"
               >
-                <option :value="null">🔓 Puesto libre por cada fila ({{ todosLosPuestos.length }} disponibles)</option>
+                <option :value="null">🔓 Puesto libre por fila ({{ todosLosPuestos.length }})</option>
                 <option v-for="p in todosLosPuestos" :key="p.id" :value="p.id">
                   📌 Fijar: [{{ p.municipio }}] {{ p.nombre }}
                 </option>
@@ -186,7 +186,7 @@
               <thead class="bg-slate-100 text-slate-700 uppercase font-extrabold text-[10px] border-b border-slate-200">
                 <tr>
                   <th class="px-2 py-2.5 text-center w-8">#</th>
-                  <th class="px-2 py-2.5 text-left w-36">Cédula *</th>
+                  <th class="px-2 py-2.5 text-left min-w-[165px]">Cédula *</th>
                   <th class="px-2 py-2.5 text-left">Nombres *</th>
                   <th class="px-2 py-2.5 text-left">Apellidos *</th>
                   <th class="px-2 py-2.5 text-left w-28">Teléfono</th>
@@ -416,7 +416,7 @@
                   v-model.number="form.mesa"
                   type="number"
                   min="1"
-                  :max="maxMesasPuesto || undefined"
+                  :max="maxMesasPuesto > 0 ? maxMesasPuesto : undefined"
                   class="input font-mono font-bold text-blue-700"
                   placeholder="Ej: 1"
                 />

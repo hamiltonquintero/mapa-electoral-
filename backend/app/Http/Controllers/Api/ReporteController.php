@@ -79,14 +79,22 @@ class ReporteController extends Controller
 
         // Capturas por digitador (top 10)
         $porDigitador = (clone $base)
-            ->select('creado_por', DB::raw('COUNT(*) as total'))
+            ->select(
+                'creado_por',
+                DB::raw('COUNT(*) as total'),
+                DB::raw("SUM(CASE WHEN estado = 'validado' THEN 1 ELSE 0 END) as validados")
+            )
             ->with('creador:id,nombres,apellidos')
             ->whereNotNull('creado_por')
             ->groupBy('creado_por')
             ->orderByDesc(DB::raw('COUNT(*)'))
             ->limit(10)
             ->get()
-            ->map(fn($r) => ['usuario' => $r->creador?->nombre_completo ?? 'N/A', 'total' => $r->total]);
+            ->map(fn($r) => [
+                'usuario'   => $r->creador?->nombre_completo ?? 'N/A',
+                'total'     => (int) $r->total,
+                'validados' => (int) $r->validados,
+            ]);
 
         return response()->json([
             'message' => 'Tablero general',

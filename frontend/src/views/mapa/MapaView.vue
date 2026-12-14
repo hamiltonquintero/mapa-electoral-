@@ -8,6 +8,8 @@
         :hijos="mapa.hijos"
         :puestos="mapa.puestosFiltrados"
         :territorio-actual="mapa.territorioActual"
+        :estadisticas="mapa.estadisticas"
+        :loading="mapa.loading"
         :nivel="mapa.nivel"
         :panel-open="panelOpen"
         :filtros="mapa.filtros"
@@ -33,7 +35,7 @@
     <transition name="panel">
       <aside
         v-show="panelOpen"
-        class="absolute top-0 left-0 bottom-0 w-84 max-w-[90vw] bg-white/95 backdrop-blur-md border-r border-gray-200/90 z-[999] shadow-2xl flex flex-col"
+        class="absolute top-0 left-0 bottom-0 w-84 max-w-[90vw] bg-white/95 backdrop-blur-md border-r border-gray-200/90 z-[1100] shadow-2xl flex flex-col"
       >
         <!-- Cabecera del drawer con botón cerrar -->
         <div class="px-4 py-3 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between">
@@ -71,7 +73,7 @@
     <!-- Overlay oscuro sutil cuando el drawer está abierto en pantallas pequeñas -->
     <div
       v-if="panelOpen"
-      class="md:hidden absolute inset-0 bg-black/20 z-[998]"
+      class="md:hidden absolute inset-0 bg-black/20 z-[1099]"
       @click="panelOpen = false"
     />
 
