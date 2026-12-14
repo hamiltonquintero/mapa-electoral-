@@ -1500,6 +1500,11 @@ function renderMunicipios() {
     onEachFeature(feat, layer) {
       const p = feat.properties
 
+      // Asegurar que el municipio activo siempre quede encima de los vecinos
+      if (!esDepartamento.value && props.territorioActual && (p._id === props.territorioActual.id || norm(p._nombre) === norm(props.territorioActual.nombre))) {
+        setTimeout(() => layer.bringToFront?.(), 0)
+      }
+
       // ── Hover Peek: Tarjeta enriquecida SOLO a nivel departamento ──
       if (esDepartamento.value) {
         const pctBarra = Math.min(100, Math.round(((p._conteo || 0) / 400) * 100))
@@ -1603,6 +1608,14 @@ function renderPuestos() {
   }
 
   let puestosFiltrados = props.puestos.filter(p => p.latitud && p.longitud && !isNaN(+p.latitud) && !isNaN(+p.longitud))
+
+  // Garantía estricta al filtrar un solo municipio: nunca pintar puestos de otros municipios
+  if (!esDepartamento.value && props.territorioActual?.tipo === 'municipio') {
+    const muniActivo = norm(props.territorioActual.nombre)
+    puestosFiltrados = puestosFiltrados.filter(p =>
+      norm(p.municipio) === muniActivo || Number(p.territorio_id) === Number(props.territorioActual.id)
+    )
+  }
 
   if (comunaFiltro.value) {
     puestosFiltrados = puestosFiltrados.filter(p => 
@@ -1777,36 +1790,43 @@ function renderPuestos() {
 }
 
 function zoomMunicipio(municipio) {
-  if (!map) return
+  if (!map || !municipio) return
 
-  // 1. Intentar hacer zoom por puestos si ya están cargados
-  if (props.puestos && props.puestos.length > 0) {
-    const pts = props.puestos.filter(p => p.latitud && p.longitud).map(p => [+p.latitud, +p.longitud])
-    if (pts.length > 0) {
-      const bounds = L.latLngBounds(pts)
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15, animate: true, duration: 1 })
-        return
-      }
-    }
-  }
+  let bounds = null
+  const nomBuscado = norm(municipio.nombre)
 
-  // 2. Intentar hacer zoom por el GeoJSON del municipio
+  // 1. Base de encuadre: el polígono oficial completo del municipio
   if (caldas && caldas.features) {
-    const nomBuscado = norm(municipio.nombre)
-    const feat = caldas.features.find(f => 
-      norm(f.properties.nombre) === nomBuscado || 
+    const feat = caldas.features.find(f =>
+      norm(f.properties.nombre) === nomBuscado ||
       norm(f.properties.nombre_upper) === nomBuscado ||
       f.properties.codigo_divipola === municipio.codigo_divipola
     )
     if (feat) {
-      const tempLayer = L.geoJSON(feat)
-      const bounds = tempLayer.getBounds()
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 14, animate: true, duration: 1 })
-        return
-      }
+      bounds = L.geoJSON(feat).getBounds()
     }
+  }
+
+  // 2. Extender bounds con los puestos válidos de ESTE municipio (por si alguno está en el límite)
+  if (props.puestos && props.puestos.length > 0) {
+    const pts = props.puestos
+      .filter(p => p.latitud && p.longitud && (norm(p.municipio) === nomBuscado || Number(p.territorio_id) === Number(municipio.id)))
+      .map(p => [+p.latitud, +p.longitud])
+    if (pts.length > 0) {
+      const puestosBounds = L.latLngBounds(pts)
+      bounds = bounds ? bounds.extend(puestosBounds) : puestosBounds
+    }
+  }
+
+  if (bounds && bounds.isValid()) {
+    map.fitBounds(bounds, {
+      paddingTopLeft: [35, 70],
+      paddingBottomRight: [35, 35],
+      maxZoom: 15,
+      animate: true,
+      duration: 0.9,
+    })
+    return
   }
 
   // 3. Fallback por centroide si está disponible
@@ -1825,14 +1845,8 @@ watch(() => props.hijos, (nuevosHijos) => {
 
 watch(() => props.puestos, (nuevosPuestos) => {
   renderPuestos()
-  if (!esDepartamento.value && nuevosPuestos && nuevosPuestos.length > 0 && !comunaFiltro.value) {
-    const pts = nuevosPuestos.filter(p => p.latitud && p.longitud).map(p => [+p.latitud, +p.longitud])
-    if (pts.length > 0) {
-      const bounds = L.latLngBounds(pts)
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15, animate: true, duration: 1 })
-      }
-    }
+  if (!esDepartamento.value && props.territorioActual?.tipo === 'municipio' && nuevosPuestos && nuevosPuestos.length > 0 && !comunaFiltro.value) {
+    zoomMunicipio(props.territorioActual)
   }
 }, { deep: false })
 

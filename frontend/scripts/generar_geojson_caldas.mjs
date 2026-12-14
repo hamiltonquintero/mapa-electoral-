@@ -1,55 +1,99 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'fs'
-import { createRequire } from 'module'
+import { writeFileSync, mkdirSync } from 'fs'
 import https from 'https'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-function fetch(url) {
+const MUNICIPIOS_CENTRO_SUR = [
+  { codigo: '17001', nombre: 'Manizales',  nombre_upper: 'MANIZALES',  query: 'Manizales, Caldas, Colombia' },
+  { codigo: '17873', nombre: 'Villamaría', nombre_upper: 'VILLAMARIA', query: 'Villamaría, Caldas, Colombia' },
+  { codigo: '17174', nombre: 'Chinchiná',  nombre_upper: 'CHINCHINA',  query: 'Chinchiná, Caldas, Colombia' },
+  { codigo: '17524', nombre: 'Palestina',  nombre_upper: 'PALESTINA',  query: 'Palestina, Caldas, Colombia' },
+  { codigo: '17486', nombre: 'Neira',      nombre_upper: 'NEIRA',      query: 'Neira, Caldas, Colombia' },
+]
+
+function sleep(ms) {
+  return new Promise(r => setTimeout(r, ms))
+}
+
+function fetchJson(url) {
   return new Promise((resolve, reject) => {
-    https.get(url, { headers: { 'User-Agent': 'node' } }, res => {
+    https.get(url, {
+      headers: {
+        'User-Agent': 'MapaElectoralCaldas/2.0 (contacto@mapaelectoral.co)',
+        'Accept': 'application/json',
+      },
+    }, res => {
       if (res.statusCode === 301 || res.statusCode === 302) {
-        return fetch(res.headers.location).then(resolve).catch(reject)
+        return fetchJson(res.headers.location).then(resolve).catch(reject)
       }
       let data = ''
       res.on('data', chunk => data += chunk)
-      res.on('end', () => resolve(data))
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(data))
+        } catch (e) {
+          reject(new Error(`Invalid JSON from ${url}: ${data.slice(0, 200)}`))
+        }
+      })
       res.on('error', reject)
     }).on('error', reject)
   })
 }
 
-console.log('Descargando GeoJSON de Colombia...')
-const raw = await fetch('https://raw.githubusercontent.com/santiblanko/colombia.geojson/master/mpio.json')
-console.log(`Descargado: ${(raw.length / 1024).toFixed(0)} KB`)
+// Redondea coordenadas a 5 decimales (~1.1 m de precisión) para mantener archivo ligero
+function roundCoords(coords) {
+  if (typeof coords[0] === 'number') {
+    return [Number(coords[0].toFixed(5)), Number(coords[1].toFixed(5))]
+  }
+  return coords.map(roundCoords)
+}
 
-const colombia = JSON.parse(raw)
-console.log(`Total municipios Colombia: ${colombia.features.length}`)
+const features = []
 
-// Filtrar Subregión Centro Sur de Caldas (Manizales, Villamaría, Chinchiná, Palestina, Neira)
-const CODIGOS_CENTRO_SUR = ['17001', '17873', '17174', '17524', '17486']
-const caldas = colombia.features.filter(f => CODIGOS_CENTRO_SUR.includes(f.properties.MPIOS))
-console.log(`Municipios Centro Sur Caldas: ${caldas.length}`)
+for (const m of MUNICIPIOS_CENTRO_SUR) {
+  const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(m.query)}&format=json&polygon_geojson=1&limit=3`
+  console.log(`Descargando límite oficial de alta precisión para ${m.nombre}...`)
+  const results = await fetchJson(url)
 
-// Simplificar propiedades
-const features = caldas.map(f => ({
-  type: 'Feature',
-  properties: {
-    codigo_divipola: f.properties.MPIOS,
-    nombre: f.properties.NOMBRE_MPI
-      .toLowerCase()
-      .replace(/(^|\s)\S/g, c => c.toUpperCase()),
-    nombre_upper: f.properties.NOMBRE_MPI,
-  },
-  geometry: f.geometry,
-}))
+  // Elegir el resultado que sea polígono administrativo (Polygon o MultiPolygon)
+  const hit = results.find(r =>
+    r.geojson && (r.geojson.type === 'Polygon' || r.geojson.type === 'MultiPolygon')
+  )
+
+  if (!hit) {
+    throw new Error(`No se encontró polígono para ${m.nombre}`)
+  }
+
+  const geometry = {
+    type: hit.geojson.type,
+    coordinates: roundCoords(hit.geojson.coordinates),
+  }
+
+  const vertices = geometry.type === 'Polygon'
+    ? geometry.coordinates[0].length
+    : geometry.coordinates.reduce((acc, p) => acc + p[0].length, 0)
+
+  console.log(`  ✓ ${m.nombre} (${m.codigo}): ${geometry.type} con ${vertices} vértices (${hit.display_name})`)
+
+  features.push({
+    type: 'Feature',
+    properties: {
+      codigo_divipola: m.codigo,
+      nombre: m.nombre,
+      nombre_upper: m.nombre_upper,
+    },
+    geometry,
+  })
+
+  // Respetar política de uso de Nominatim (1 req/s)
+  await sleep(1100)
+}
 
 const output = { type: 'FeatureCollection', features }
 const outPath = path.join(__dirname, '../public/geojson/caldas_municipios.geojson')
 mkdirSync(path.dirname(outPath), { recursive: true })
 writeFileSync(outPath, JSON.stringify(output), 'utf8')
-console.log(`Guardado: ${outPath}`)
-console.log(`Tamaño: ${(JSON.stringify(output).length / 1024).toFixed(1)} KB`)
-console.log('Municipios:')
-features.forEach(f => console.log(`  ${f.properties.codigo_divipola} - ${f.properties.nombre}`))
+console.log(`\nGuardado: ${outPath}`)
+console.log(`Tamaño final: ${(JSON.stringify(output).length / 1024).toFixed(1)} KB`)
