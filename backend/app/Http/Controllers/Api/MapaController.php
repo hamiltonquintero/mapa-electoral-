@@ -403,7 +403,7 @@ class MapaController extends Controller
         $respMesasGroup   = $responsablesAll->where('nivel', 'mesa')->groupBy('puesto_id');
 
         $data = $puestos->map(function ($puesto) use ($conteos, $validadosPorPuesto, $votaronPorPuesto, $respPorMunicipio, $respPorComuna, $respPorPuesto, $respMesasGroup) {
-            $muniUpper = strtoupper($puesto->territorio?->nombre ?? 'MANIZALES');
+            $muniUpper = mb_strtoupper($puesto->territorio?->nombre ?? 'MANIZALES', 'UTF-8');
             $muniKey = strtr($muniUpper, ['Á'=>'A','É'=>'E','Í'=>'I','Ó'=>'O','Ú'=>'U']);
             $liderMuni = $respPorMunicipio[$muniKey] ?? $respPorMunicipio[$muniUpper] ?? null;
             $liderComuna = $respPorComuna[$muniKey . '__' . trim((string) $puesto->comuna)] ?? null;

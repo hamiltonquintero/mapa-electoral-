@@ -90,7 +90,7 @@
             <tr v-for="d in datos.por_digitador" :key="d.usuario" class="hover:bg-gray-50">
               <td class="px-4 py-2 font-medium text-gray-900">{{ d.usuario }}</td>
               <td class="px-4 py-2 text-right text-gray-700">{{ d.total.toLocaleString('es-CO') }}</td>
-              <td class="px-4 py-2 text-right text-green-600 font-medium hidden md:table-cell">—</td>
+              <td class="px-4 py-2 text-right text-green-600 font-medium hidden md:table-cell">{{ (d.validados ?? 0).toLocaleString('es-CO') }}</td>
             </tr>
           </tbody>
         </table>

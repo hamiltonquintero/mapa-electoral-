@@ -94,13 +94,13 @@
 
           <!-- Desglose Mujeres y Hombres -->
           <div class="grid grid-cols-2 gap-1.5 text-[11px]">
-            <div class="bg-pink-50/80 border border-pink-200/70 rounded-lg px-2 py-1 flex items-center justify-between">
-              <span class="text-pink-700 font-bold">👩 Mujeres</span>
-              <span class="font-black text-pink-900">{{ mujeresDisplay.toLocaleString('es-CO') }}</span>
+            <div class="bg-pink-50/80 border border-pink-200/70 rounded-lg px-2.5 py-1.5 flex flex-col">
+              <span class="text-pink-700 font-bold whitespace-nowrap">👩 Mujeres</span>
+              <span class="font-black text-pink-900 text-xs font-mono mt-0.5">{{ mujeresDisplay.toLocaleString('es-CO') }}</span>
             </div>
-            <div class="bg-blue-50/80 border border-blue-200/70 rounded-lg px-2 py-1 flex items-center justify-between">
-              <span class="text-blue-700 font-bold">👨 Hombres</span>
-              <span class="font-black text-blue-900">{{ hombresDisplay.toLocaleString('es-CO') }}</span>
+            <div class="bg-blue-50/80 border border-blue-200/70 rounded-lg px-2.5 py-1.5 flex flex-col">
+              <span class="text-blue-700 font-bold whitespace-nowrap">👨 Hombres</span>
+              <span class="font-black text-blue-900 text-xs font-mono mt-0.5">{{ hombresDisplay.toLocaleString('es-CO') }}</span>
             </div>
           </div>
 

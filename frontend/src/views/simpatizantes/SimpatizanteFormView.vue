@@ -593,7 +593,20 @@ function centrarMiniMapaEnPuesto(puesto) {
   if (lat && lng && miniMap) {
     miniMap.flyTo([lat, lng], 16, { duration: 0.9 })
     if (miniMarker) miniMarker.remove()
-    miniMarker = L.marker([lat, lng])
+    const customPinIcon = L.divIcon({
+      className: 'bg-transparent border-0',
+      html: `<div style="transform:translate(-50%,-100%);filter:drop-shadow(0 4px 6px rgba(0,0,0,0.35));">
+        <svg width="30" height="36" viewBox="0 0 24 28" fill="none">
+          <path d="M12 0C5.373 0 0 5.373 0 12C0 20.5 12 28 12 28C12 28 24 20.5 24 12C24 5.373 18.627 0 12 0Z" fill="#2563eb"/>
+          <circle cx="12" cy="11" r="5.5" fill="#ffffff"/>
+          <circle cx="12" cy="11" r="2.5" fill="#2563eb"/>
+        </svg>
+      </div>`,
+      iconSize: [0, 0],
+      iconAnchor: [0, 0],
+      popupAnchor: [0, -34],
+    })
+    miniMarker = L.marker([lat, lng], { icon: customPinIcon })
       .addTo(miniMap)
       .bindPopup(`<strong>${puesto.nombre}</strong><br>${puesto.direccion || ''}<br><span style="color:#2563eb;font-weight:bold;">Mesas: 1 a ${puesto.total_mesas}</span>`)
       .openPopup()

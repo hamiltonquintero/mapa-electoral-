@@ -312,7 +312,7 @@ class ResponsableElectoralController extends Controller
 
         foreach ($puestosPrincipales as $idx => $puesto) {
             $info = $nombresJefes[$idx] ?? $nombresJefes[0];
-            $muniNombre = strtoupper($puesto->territorio?->nombre ?: 'MANIZALES');
+            $muniNombre = mb_strtoupper($puesto->territorio?->nombre ?: 'MANIZALES', 'UTF-8');
             ResponsableElectoral::create([
                 'nivel'         => 'puesto',
                 'municipio'     => $muniNombre,
