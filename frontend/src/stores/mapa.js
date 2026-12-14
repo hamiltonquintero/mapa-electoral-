@@ -252,6 +252,64 @@ export const useMapaStore = defineStore('mapa', () => {
     })
   }
 
+  /* ── Actualizar meta de un municipio / territorio ─────────── */
+  async function actualizarMetaTerritorio(territorioId, metaVotos) {
+    const { data } = await api.patch(`/mapa/territorios/${territorioId}/meta`, {
+      meta_votos: Number(metaVotos),
+    })
+    const nuevaMeta = Number(data?.data?.meta_votos ?? metaVotos)
+
+    // Actualizar en hijos (si estamos en vista Centro Sur)
+    const hijo = hijos.value.find(h => Number(h.id) === Number(territorioId))
+    if (hijo) hijo.meta_votos = nuevaMeta
+
+    // Actualizar en territorioActual y estadisticas
+    if (territorioActual.value && Number(territorioActual.value.id) === Number(territorioId)) {
+      territorioActual.value = { ...territorioActual.value, meta_votos: nuevaMeta }
+      if (estadisticas.value) {
+        estadisticas.value = { ...estadisticas.value, meta_votos: nuevaMeta }
+      }
+    } else if (estadisticas.value && hijos.value.length > 0 && territorioActual.value?.tipo === 'departamento') {
+      const suma = hijos.value.reduce((s, h) => s + Number(h.meta_votos || 0), 0)
+      if (suma > 0) estadisticas.value = { ...estadisticas.value, meta_votos: suma }
+    }
+
+    // Actualizar meta_municipio en los puestos cargados de ese territorio
+    puestos.value = puestos.value.map(p =>
+      Number(p.territorio_id) === Number(territorioId)
+        ? { ...p, meta_municipio: nuevaMeta }
+        : p
+    )
+
+    return data?.data
+  }
+
+  /* ── Actualizar meta de un puesto de votación ─────────────── */
+  async function actualizarMetaPuesto(puestoId, metaVotos) {
+    const { data } = await api.patch(`/mapa/puestos/${puestoId}/meta`, {
+      meta_votos: Number(metaVotos),
+      ...apiParams.value,
+    })
+    const res = data?.data
+    if (res) {
+      puestos.value = puestos.value.map(p => {
+        if (Number(p.id) !== Number(puestoId)) return p
+        const conteo = Number(p.conteo ?? res.conteo ?? 0)
+        const meta = Number(res.meta_votos)
+        const faltantes = Math.max(0, meta - conteo)
+        const pctMeta = meta > 0 ? Math.min(100, Math.round((conteo / meta) * 100)) : 0
+        return {
+          ...p,
+          meta_votos: meta,
+          faltantes,
+          porcentaje_meta: pctMeta,
+          lider_puesto: p.lider_puesto ? { ...p.lider_puesto, meta_votos: meta } : null,
+        }
+      })
+    }
+    return res
+  }
+
   /* ── Reset ────────────────────────────────────────────────── */
   function reset() {
     breadcrumb.value       = []
@@ -267,6 +325,7 @@ export const useMapaStore = defineStore('mapa', () => {
     estadisticas, loading, error, filtros, filtrosActivosCount,
     campanas, campanaActual,
     nivel, esMunicipio, esZona,
-    navegar, cargarPuestos, setFiltros, toggleFiltro, limpiarFiltros, reset,
+    navegar, cargarPuestos, actualizarMetaTerritorio, actualizarMetaPuesto,
+    setFiltros, toggleFiltro, limpiarFiltros, reset,
   }
 })

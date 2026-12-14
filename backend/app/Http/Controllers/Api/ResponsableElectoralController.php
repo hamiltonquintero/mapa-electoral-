@@ -87,6 +87,7 @@ class ResponsableElectoralController extends Controller
         }
 
         $responsable = ResponsableElectoral::create($validated);
+        $this->sincronizarMetaEntidad($responsable);
         $responsable->load(['puesto:id,codigo_registraduria,nombre,territorio_id,comuna,direccion,total_mesas,censo_total', 'territorio:id,nombre,tipo']);
 
         return response()->json([
@@ -153,6 +154,7 @@ class ResponsableElectoralController extends Controller
                     ['nivel' => 'municipio', 'municipio' => $mClean],
                     $datosLider
                 );
+                $this->sincronizarMetaEntidad($reg);
                 $creados[] = $reg;
             }
         } elseif ($nivel === 'comuna') {
@@ -182,6 +184,7 @@ class ResponsableElectoralController extends Controller
                         'meta_votos'    => $metaCalculada,
                     ])
                 );
+                $this->sincronizarMetaEntidad($reg);
                 $creados[] = $reg;
             }
         } elseif ($nivel === 'mesa') {
@@ -237,6 +240,7 @@ class ResponsableElectoralController extends Controller
         }
 
         $responsable->update($validated);
+        $this->sincronizarMetaEntidad($responsable);
         $responsable->load(['puesto:id,codigo_registraduria,nombre,territorio_id,comuna,direccion,total_mesas,censo_total', 'territorio:id,nombre,tipo']);
 
         return response()->json([
@@ -345,6 +349,34 @@ class ResponsableElectoralController extends Controller
                     'estado'        => 'activo',
                     'notas'         => 'Encargado de reporte E-14 y control de votantes en Mesa 1.',
                 ]);
+            }
+        }
+    }
+
+    /**
+     * Sincroniza meta_votos del líder con la tabla territorios o puestos_votacion
+     * para que el Mapa, Power BI y Estructura de Mando muestren siempre la misma meta.
+     */
+    private function sincronizarMetaEntidad(ResponsableElectoral $responsable): void
+    {
+        $meta = (int) ($responsable->meta_votos ?? 0);
+        if ($meta <= 0) {
+            return;
+        }
+
+        if ($responsable->nivel === 'puesto' && $responsable->puesto_id) {
+            PuestoVotacion::where('id', $responsable->puesto_id)->update(['meta_votos' => $meta]);
+        } elseif ($responsable->nivel === 'municipio') {
+            $key = strtr(mb_strtoupper(trim((string) $responsable->municipio), 'UTF-8'), [
+                'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U',
+            ]);
+            $territorio = Territorio::where('tipo', 'municipio')->get()
+                ->first(fn($t) => strtr(mb_strtoupper(trim((string) $t->nombre), 'UTF-8'), [
+                    'Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U',
+                ]) === $key);
+            if ($territorio) {
+                $territorio->meta_votos = $meta;
+                $territorio->save();
             }
         }
     }

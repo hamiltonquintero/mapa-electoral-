@@ -272,7 +272,40 @@
                 </div>
                 <div class="pl-2">
                   <p class="text-[10px] font-bold uppercase text-amber-700">Meta / Trabajo</p>
-                  <p class="text-sm font-black text-slate-900 mt-0.5 font-mono">Meta: {{ m.meta.toLocaleString('es-CO') }}</p>
+                  <form
+                    v-if="editandoMetaMuniKey === m.key"
+                    class="mt-1 flex items-center justify-center gap-1"
+                    @submit.prevent="guardarMetaMunicipioInline(m)"
+                  >
+                    <input
+                      v-model.number="metaMuniValor"
+                      type="number"
+                      min="1"
+                      max="500000"
+                      class="w-20 px-1.5 py-0.5 text-xs font-mono font-bold text-right border border-blue-400 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      autofocus
+                    />
+                    <button
+                      type="submit"
+                      :disabled="guardandoMetaInline"
+                      class="px-1.5 py-0.5 text-[10px] font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                    >✓</button>
+                    <button
+                      type="button"
+                      class="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded hover:bg-slate-300 cursor-pointer"
+                      @click="editandoMetaMuniKey = null"
+                    >✕</button>
+                  </form>
+                  <div v-else class="flex items-center justify-center gap-1 mt-0.5">
+                    <p class="text-sm font-black text-slate-900 font-mono">Meta: {{ m.meta.toLocaleString('es-CO') }}</p>
+                    <button
+                      v-if="m.territorio_id"
+                      type="button"
+                      title="Cambiar meta de este municipio"
+                      class="px-1 py-0.5 rounded hover:bg-blue-100 text-blue-600 text-[11px] transition cursor-pointer"
+                      @click="iniciarEdicionMetaMunicipio(m)"
+                    >✏️</button>
+                  </div>
                   <p class="text-[11px] font-black text-rose-600">Faltan {{ m.faltantes.toLocaleString('es-CO') }}</p>
                 </div>
               </div>
@@ -648,7 +681,40 @@
                   <span class="block text-[10px] font-semibold text-slate-500">{{ p.pctCenso }}% del censo</span>
                 </td>
                 <td class="border-r border-slate-200 px-2.5 py-2.5 text-right font-mono font-bold text-slate-800 whitespace-nowrap">
-                  {{ p.meta }}
+                  <form
+                    v-if="editandoMetaPuestoId === p.id"
+                    class="inline-flex items-center justify-end gap-1"
+                    @submit.prevent="guardarMetaPuestoInline(p.id)"
+                  >
+                    <input
+                      v-model.number="metaPuestoValor"
+                      type="number"
+                      min="1"
+                      max="100000"
+                      class="w-16 px-1.5 py-0.5 text-xs font-mono font-bold text-right border border-blue-400 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      autofocus
+                    />
+                    <button
+                      type="submit"
+                      :disabled="guardandoMetaInline"
+                      class="px-1.5 py-0.5 text-[10px] font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                    >✓</button>
+                    <button
+                      type="button"
+                      class="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded hover:bg-slate-300 cursor-pointer"
+                      @click="editandoMetaPuestoId = null"
+                    >✕</button>
+                  </form>
+                  <button
+                    v-else
+                    type="button"
+                    title="Clic para cambiar la meta de este puesto"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-blue-50 hover:text-blue-700 transition cursor-pointer group"
+                    @click="iniciarEdicionMetaPuesto(p)"
+                  >
+                    <span>{{ p.meta }}</span>
+                    <span class="text-[10px] opacity-40 group-hover:opacity-100">✏️</span>
+                  </button>
                 </td>
                 <td class="border-r border-slate-200 px-3 py-2.5 text-right font-mono font-black whitespace-nowrap" :class="p.faltantes > 0 ? 'text-rose-700' : 'text-emerald-700'">
                   {{ p.faltantes > 0 ? `Faltan ${p.faltantes}` : '✓ Meta lograda' }}
@@ -1305,6 +1371,52 @@ const busqueda                 = ref('')
 const listaResponsables        = ref([])
 const guardando                = ref(false)
 const puestoMesaSeleccionadoId = ref(null)
+const editandoMetaMuniKey      = ref(null)
+const metaMuniValor            = ref(0)
+const editandoMetaPuestoId     = ref(null)
+const metaPuestoValor          = ref(0)
+const guardandoMetaInline      = ref(false)
+
+function iniciarEdicionMetaMunicipio(m) {
+  editandoMetaMuniKey.value = m.key
+  metaMuniValor.value = Number(m.meta || m.metaBase || 200)
+}
+
+async function guardarMetaMunicipioInline(m) {
+  if (!m.territorio_id || !metaMuniValor.value || metaMuniValor.value < 1) return
+  guardandoMetaInline.value = true
+  try {
+    await mapa.actualizarMetaTerritorio(m.territorio_id, metaMuniValor.value)
+    // Sincronizar también en la lista local de responsables si existe coordinador municipal
+    const r = respPorMunicipio.value[m.key]
+    if (r) r.meta_votos = Number(metaMuniValor.value)
+    editandoMetaMuniKey.value = null
+  } catch (e) {
+    console.error('Error actualizando meta del municipio:', e)
+  } finally {
+    guardandoMetaInline.value = false
+  }
+}
+
+function iniciarEdicionMetaPuesto(p) {
+  editandoMetaPuestoId.value = p.id
+  metaPuestoValor.value = Number(p.meta || Math.max(15, Number(p.total_mesas || 1) * 10))
+}
+
+async function guardarMetaPuestoInline(puestoId) {
+  if (!metaPuestoValor.value || metaPuestoValor.value < 1) return
+  guardandoMetaInline.value = true
+  try {
+    await mapa.actualizarMetaPuesto(puestoId, metaPuestoValor.value)
+    const r = respPorPuesto.value[puestoId]
+    if (r) r.meta_votos = Number(metaPuestoValor.value)
+    editandoMetaPuestoId.value = null
+  } catch (e) {
+    console.error('Error actualizando meta del puesto:', e)
+  } finally {
+    guardandoMetaInline.value = false
+  }
+}
 
 const MUNICIPIOS_META = [
   { key: 'MANIZALES',  label: 'Manizales',  color: '#2563eb', metaBase: 1500 },
@@ -1373,13 +1485,15 @@ const balanceMunicipios = computed(() => {
       const mesas       = puestosMuni.reduce((s, p) => s + Number(p.total_mesas || 0), 0)
       const simp        = puestosMuni.reduce((s, p) => s + Number(p.conteo || 0), 0)
       const resp        = respPorMunicipio.value[m.key] || null
-      const meta        = resp?.meta_votos > 0 ? resp.meta_votos : m.metaBase
+      const metaDesdeApi = puestosMuni[0]?.meta_municipio > 0 ? Number(puestosMuni[0].meta_municipio) : 0
+      const meta        = metaDesdeApi > 0 ? metaDesdeApi : (resp?.meta_votos > 0 ? resp.meta_votos : m.metaBase)
       const faltantes   = Math.max(0, meta - simp)
       const pctMeta     = meta > 0 ? Math.min(100, Math.round((simp / meta) * 100)) : 0
       const pctCenso    = censo > 0 ? ((simp / censo) * 100).toFixed(2) : '0.00'
 
       return {
         ...m,
+        territorio_id: puestosMuni[0]?.territorio_id ?? null,
         puestos: puestosMuni.length,
         censo,
         mujeres,
@@ -1466,7 +1580,9 @@ const puestosEnriquecidos = computed(() => {
     const liderComuna = respPorComuna.value[comKey] || null
     const conteo      = Number(p.conteo || 0)
     const censo       = Number(p.censo_total || 0)
-    const meta        = resp?.meta_votos > 0 ? resp.meta_votos : Math.max(15, Number(p.total_mesas || 1) * 10)
+    const meta        = Number(p.meta_votos || 0) > 0
+      ? Number(p.meta_votos)
+      : (resp?.meta_votos > 0 ? resp.meta_votos : Math.max(15, Number(p.total_mesas || 1) * 10))
     const faltantes   = Math.max(0, meta - conteo)
     const pctMeta     = meta > 0 ? Math.min(100, Math.round((conteo / meta) * 100)) : 0
     const pctCenso    = censo > 0 ? ((conteo / censo) * 100).toFixed(2) : '0.00'

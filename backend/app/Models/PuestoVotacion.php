@@ -21,6 +21,7 @@ class PuestoVotacion extends Model
         'mujeres',
         'hombres',
         'censo_total',
+        'meta_votos',
         'codigo_registraduria',
         'latitud',
         'longitud',
@@ -30,6 +31,7 @@ class PuestoVotacion extends Model
     {
         return [
             'total_mesas' => 'integer',
+            'meta_votos' => 'integer',
         ];
     }
 

@@ -17,12 +17,14 @@ class Territorio extends Model
         'tipo',
         'nombre',
         'codigo_divipola',
+        'meta_votos',
     ];
 
     protected function casts(): array
     {
         return [
             'padre_id' => 'integer',
+            'meta_votos' => 'integer',
         ];
     }
 

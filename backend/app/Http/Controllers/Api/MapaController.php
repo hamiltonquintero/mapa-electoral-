@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Auditoria;
 use App\Models\PuestoVotacion;
 use App\Models\ResponsableElectoral;
 use App\Models\Simpatizante;
@@ -20,7 +21,55 @@ class MapaController extends Controller
 {
     use AppliesUserScope;
 
+    private const METAS_BASE_MUNICIPIO = [
+        'MANIZALES'  => 1500,
+        'VILLAMARIA' => 450,
+        'CHINCHINA'  => 420,
+        'NEIRA'      => 220,
+        'PALESTINA'  => 180,
+    ];
+
     public function __construct(private HierarchyService $hierarchy) {}
+
+    private function normalizarMunicipioKey(?string $nombre): string
+    {
+        $upper = mb_strtoupper(trim((string) $nombre), 'UTF-8');
+        return strtr($upper, ['Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U']);
+    }
+
+    private function resolverMetaMunicipio(Territorio $territorio, $respPorMunicipio = null): int
+    {
+        if (!empty($territorio->meta_votos) && (int) $territorio->meta_votos > 0) {
+            return (int) $territorio->meta_votos;
+        }
+
+        $key = $this->normalizarMunicipioKey($territorio->nombre);
+        if ($respPorMunicipio === null) {
+            $resp = ResponsableElectoral::where('nivel', 'municipio')->get()
+                ->first(fn($r) => $this->normalizarMunicipioKey($r->municipio) === $key);
+        } else {
+            $resp = $respPorMunicipio[$key] ?? null;
+        }
+
+        if ($resp && (int) $resp->meta_votos > 0) {
+            return (int) $resp->meta_votos;
+        }
+
+        return self::METAS_BASE_MUNICIPIO[$key] ?? 200;
+    }
+
+    private function resolverMetaPuesto(PuestoVotacion $puesto, $liderPuesto = null): int
+    {
+        if (!empty($puesto->meta_votos) && (int) $puesto->meta_votos > 0) {
+            return (int) $puesto->meta_votos;
+        }
+
+        if ($liderPuesto && (int) $liderPuesto->meta_votos > 0) {
+            return (int) $liderPuesto->meta_votos;
+        }
+
+        return max(15, (int) ($puesto->total_mesas ?: 1) * 10);
+    }
 
     /**
      * Resolver ID de campaña con fallback inteligente.
@@ -171,7 +220,10 @@ class MapaController extends Controller
         $filtros = $this->extractFiltros($request);
         $conteos = $this->obtenerConteosPorTerritorios($hijos->pluck('id')->toArray(), (string) $campanaId, $filtros);
 
-        $data = $hijos->map(function ($hijo) use ($conteos) {
+        $respMunicipios = ResponsableElectoral::where('nivel', 'municipio')->get()
+            ->keyBy(fn($r) => $this->normalizarMunicipioKey($r->municipio));
+
+        $data = $hijos->map(function ($hijo) use ($conteos, $respMunicipios) {
             return [
                 'id' => $hijo->id,
                 'nombre' => $hijo->nombre,
@@ -181,6 +233,7 @@ class MapaController extends Controller
                 'padre_id' => $hijo->padre_id,
                 'tiene_hijos' => $hijo->hijos_count > 0,
                 'conteo' => $conteos[$hijo->id] ?? 0,
+                'meta_votos' => $hijo->tipo === 'municipio' ? $this->resolverMetaMunicipio($hijo, $respMunicipios) : ($hijo->meta_votos ?: 0),
                 'centroide' => $hijo->centroide_lat_lng,
             ];
         });
@@ -397,24 +450,23 @@ class MapaController extends Controller
 
         // Cargar responsables electorales por nivel para enriquecer cada puesto
         $responsablesAll = ResponsableElectoral::all();
-        $respPorMunicipio = $responsablesAll->where('nivel', 'municipio')->keyBy(fn($r) => strtoupper(trim($r->municipio)));
-        $respPorComuna    = $responsablesAll->where('nivel', 'comuna')->keyBy(fn($r) => strtoupper(trim($r->municipio)) . '__' . trim((string) $r->comuna));
+        $respPorMunicipio = $responsablesAll->where('nivel', 'municipio')->keyBy(fn($r) => $this->normalizarMunicipioKey($r->municipio));
+        $respPorComuna    = $responsablesAll->where('nivel', 'comuna')->keyBy(fn($r) => $this->normalizarMunicipioKey($r->municipio) . '__' . trim((string) $r->comuna));
         $respPorPuesto    = $responsablesAll->where('nivel', 'puesto')->keyBy('puesto_id');
         $respMesasGroup   = $responsablesAll->where('nivel', 'mesa')->groupBy('puesto_id');
 
         $data = $puestos->map(function ($puesto) use ($conteos, $validadosPorPuesto, $votaronPorPuesto, $respPorMunicipio, $respPorComuna, $respPorPuesto, $respMesasGroup) {
             $muniUpper = mb_strtoupper($puesto->territorio?->nombre ?? 'MANIZALES', 'UTF-8');
-            $muniKey = strtr($muniUpper, ['Á'=>'A','É'=>'E','Í'=>'I','Ó'=>'O','Ú'=>'U']);
-            $liderMuni = $respPorMunicipio[$muniKey] ?? $respPorMunicipio[$muniUpper] ?? null;
+            $muniKey = $this->normalizarMunicipioKey($muniUpper);
+            $liderMuni = $respPorMunicipio[$muniKey] ?? null;
             $liderComuna = $respPorComuna[$muniKey . '__' . trim((string) $puesto->comuna)] ?? null;
             $liderPuesto = $respPorPuesto[$puesto->id] ?? null;
             $testigosMesas = $respMesasGroup[$puesto->id] ?? collect();
 
             $conteoActual = $conteos[$puesto->id] ?? 0;
             $censoTotal   = (int) ($puesto->censo_total ?? 0);
-            $metaPuesto   = $liderPuesto && $liderPuesto->meta_votos > 0
-                ? (int) $liderPuesto->meta_votos
-                : max(15, (int) ($puesto->total_mesas ?: 1) * 10);
+            $metaPuesto   = $this->resolverMetaPuesto($puesto, $liderPuesto);
+            $metaMuni     = $puesto->territorio ? $this->resolverMetaMunicipio($puesto->territorio, $respPorMunicipio) : (self::METAS_BASE_MUNICIPIO[$muniKey] ?? 200);
             $faltantes    = max(0, $metaPuesto - $conteoActual);
             $pctCenso     = $censoTotal > 0 ? round(($conteoActual / $censoTotal) * 100, 2) : 0;
             $pctMeta      = $metaPuesto > 0 ? min(100, (int) round(($conteoActual / $metaPuesto) * 100)) : 0;
@@ -438,6 +490,7 @@ class MapaController extends Controller
                 'validados_count' => $validadosPorPuesto[$puesto->id] ?? 0,
                 'votaron_count' => $votaronPorPuesto[$puesto->id] ?? 0,
                 'meta_votos' => $metaPuesto,
+                'meta_municipio' => $metaMuni,
                 'faltantes' => $faltantes,
                 'porcentaje_censo' => $pctCenso,
                 'porcentaje_meta' => $pctMeta,
@@ -603,6 +656,23 @@ class MapaController extends Controller
         $totalMesas   = (int) (clone $puestosCenso)->sum('total_mesas');
         $totalPuestos = (int) (clone $puestosCenso)->count();
 
+        // Calcular meta real del territorio (municipio o suma de municipios para Centro Sur)
+        $territorioActual = Territorio::find($territorioId);
+        $respMunicipios = ResponsableElectoral::where('nivel', 'municipio')->get()
+            ->keyBy(fn($r) => $this->normalizarMunicipioKey($r->municipio));
+
+        $metaVotos = 0;
+        if ($territorioActual) {
+            if ($territorioActual->tipo === 'departamento') {
+                $munis = Territorio::where('padre_id', $territorioActual->id)
+                    ->where('tipo', 'municipio')
+                    ->get();
+                $metaVotos = $munis->sum(fn($m) => $this->resolverMetaMunicipio($m, $respMunicipios));
+            } else {
+                $metaVotos = $this->resolverMetaMunicipio($territorioActual, $respMunicipios);
+            }
+        }
+
         return response()->json([
             'territorio_id' => $territorioId,
             'campana_id' => $campanaId,
@@ -616,6 +686,7 @@ class MapaController extends Controller
             'total_hombres' => $totalHombres,
             'total_mesas' => $totalMesas,
             'total_puestos' => $totalPuestos,
+            'meta_votos' => $metaVotos,
             'porcentaje_evidencia' => $totalSimpatizantes > 0 
                 ? round(($conFormulario / $totalSimpatizantes) * 100, 2) 
                 : 0,
@@ -912,6 +983,103 @@ class MapaController extends Controller
                 'pagina_actual'    => $items->currentPage(),
                 'total_paginas'    => $items->lastPage(),
                 'por_pagina'       => $porPagina,
+            ],
+        ]);
+    }
+
+    /**
+     * Actualizar directamente la meta de votos de un municipio / territorio.
+     */
+    public function actualizarMetaTerritorio(Request $request, string $territorioId): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->hasAccessToTerritorio($territorioId)) {
+            return response()->json(['message' => 'No tiene acceso a este territorio'], 403);
+        }
+
+        $validated = $request->validate([
+            'meta_votos' => 'required|integer|min:1|max:500000',
+        ]);
+
+        $territorio = Territorio::findOrFail($territorioId);
+        $territorio->meta_votos = (int) $validated['meta_votos'];
+        $territorio->save();
+
+        // Sincronizar también con el coordinador municipal en responsables_electorales si existe
+        if ($territorio->tipo === 'municipio') {
+            $key = $this->normalizarMunicipioKey($territorio->nombre);
+            $respMuni = ResponsableElectoral::where('nivel', 'municipio')->get()
+                ->first(fn($r) => $this->normalizarMunicipioKey($r->municipio) === $key);
+            if ($respMuni) {
+                $respMuni->meta_votos = (int) $validated['meta_votos'];
+                $respMuni->save();
+            }
+        }
+
+        Auditoria::registrar('meta_territorio_actualizada', 'territorios', $territorio->id, [
+            'nombre' => $territorio->nombre,
+            'meta_votos' => $territorio->meta_votos,
+        ]);
+
+        return response()->json([
+            'message' => 'Meta del municipio actualizada correctamente.',
+            'data' => [
+                'id' => $territorio->id,
+                'nombre' => $territorio->nombre,
+                'meta_votos' => (int) $territorio->meta_votos,
+            ],
+        ]);
+    }
+
+    /**
+     * Actualizar directamente la meta de votos de un puesto de votación (tenga o no líder asignado).
+     */
+    public function actualizarMetaPuesto(Request $request, string $puestoId): JsonResponse
+    {
+        $user = $request->user();
+        $puesto = PuestoVotacion::findOrFail($puestoId);
+
+        if (!$user->hasAccessToTerritorio($puesto->territorio_id)) {
+            return response()->json(['message' => 'No tiene acceso a este puesto'], 403);
+        }
+
+        $validated = $request->validate([
+            'meta_votos' => 'required|integer|min:1|max:100000',
+        ]);
+
+        $puesto->meta_votos = (int) $validated['meta_votos'];
+        $puesto->save();
+
+        // Sincronizar también con el líder del puesto si ya existe uno asignado
+        $liderPuesto = ResponsableElectoral::where('nivel', 'puesto')
+            ->where('puesto_id', $puesto->id)
+            ->first();
+        if ($liderPuesto) {
+            $liderPuesto->meta_votos = (int) $validated['meta_votos'];
+            $liderPuesto->save();
+        }
+
+        $campanaId = $this->resolveCampanaId($request, $user);
+        $conteoActual = $campanaId
+            ? Simpatizante::where('campana_id', $campanaId)->where('puesto_id', $puesto->id)->count()
+            : 0;
+        $meta = (int) $puesto->meta_votos;
+        $faltantes = max(0, $meta - $conteoActual);
+        $pctMeta = $meta > 0 ? min(100, (int) round(($conteoActual / $meta) * 100)) : 0;
+
+        Auditoria::registrar('meta_puesto_actualizada', 'puestos_votacion', $puesto->id, [
+            'nombre' => $puesto->nombre,
+            'meta_votos' => $meta,
+        ]);
+
+        return response()->json([
+            'message' => 'Meta del puesto actualizada correctamente.',
+            'data' => [
+                'id' => $puesto->id,
+                'meta_votos' => $meta,
+                'conteo' => $conteoActual,
+                'faltantes' => $faltantes,
+                'porcentaje_meta' => $pctMeta,
             ],
         ]);
     }

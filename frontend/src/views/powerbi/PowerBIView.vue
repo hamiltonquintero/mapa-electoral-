@@ -407,9 +407,42 @@
                   />
                   <span class="relative z-10">{{ p.conteo ?? 0 }}</span>
                 </td>
-                <!-- Meta del Puesto -->
+                <!-- Meta del Puesto (editable en 1 clic) -->
                 <td class="border-r border-slate-100 px-3 py-3.5 text-right font-mono font-bold text-slate-700 whitespace-nowrap">
-                  {{ p.meta_votos ?? Math.max(15, (p.total_mesas || 1) * 10) }}
+                  <form
+                    v-if="editandoMetaPuestoId === p.id"
+                    class="inline-flex items-center justify-end gap-1"
+                    @submit.prevent="guardarMetaPuestoInline(p.id)"
+                  >
+                    <input
+                      v-model.number="metaPuestoValor"
+                      type="number"
+                      min="1"
+                      max="100000"
+                      class="w-16 px-1.5 py-0.5 text-xs font-mono font-bold text-right border border-blue-400 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      autofocus
+                    />
+                    <button
+                      type="submit"
+                      :disabled="guardandoMetaPuesto"
+                      class="px-1.5 py-0.5 text-[10px] font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                    >✓</button>
+                    <button
+                      type="button"
+                      class="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded hover:bg-slate-300 cursor-pointer"
+                      @click="editandoMetaPuestoId = null"
+                    >✕</button>
+                  </form>
+                  <button
+                    v-else
+                    type="button"
+                    title="Clic para cambiar la meta de este puesto"
+                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-blue-50 hover:text-blue-700 transition cursor-pointer group"
+                    @click="iniciarEdicionMetaPuesto(p)"
+                  >
+                    <span>{{ p.meta_votos ?? Math.max(15, (p.total_mesas || 1) * 10) }}</span>
+                    <span class="text-[10px] opacity-40 group-hover:opacity-100">✏️</span>
+                  </button>
                 </td>
                 <!-- Brecha / Faltantes -->
                 <td class="border-r border-slate-100 px-3 py-3.5 text-right font-mono font-black whitespace-nowrap" :class="(p.faltantes ?? 10) > 0 ? 'text-rose-700' : 'text-emerald-700'">
@@ -694,6 +727,27 @@ const filtroEstadoSimp     = ref('')
 const busquedaTexto        = ref('')
 const ordenColumna         = ref('id')
 const ordenDireccion       = ref('asc')
+const editandoMetaPuestoId = ref(null)
+const metaPuestoValor      = ref(0)
+const guardandoMetaPuesto  = ref(false)
+
+function iniciarEdicionMetaPuesto(p) {
+  editandoMetaPuestoId.value = p.id
+  metaPuestoValor.value = Number(p.meta_votos ?? Math.max(15, (p.total_mesas || 1) * 10))
+}
+
+async function guardarMetaPuestoInline(puestoId) {
+  if (!metaPuestoValor.value || metaPuestoValor.value < 1) return
+  guardandoMetaPuesto.value = true
+  try {
+    await mapa.actualizarMetaPuesto(puestoId, metaPuestoValor.value)
+    editandoMetaPuestoId.value = null
+  } catch (e) {
+    console.error('Error guardando meta del puesto:', e)
+  } finally {
+    guardandoMetaPuesto.value = false
+  }
+}
 
 const listaSimpatizantes   = ref([])
 const loadingSimpatizantes = ref(false)

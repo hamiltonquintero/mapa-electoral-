@@ -56,6 +56,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/buscar', [App\Http\Controllers\Api\MapaController::class, 'buscar']);
             Route::get('/territorios/{territorio}/simpatizantes', [App\Http\Controllers\Api\MapaController::class, 'simpatizantes']);
             Route::post('/simpatizantes/{id}/toggle-voto', [App\Http\Controllers\Api\MapaController::class, 'toggleVoto']);
+            Route::patch('/territorios/{territorio}/meta', [App\Http\Controllers\Api\MapaController::class, 'actualizarMetaTerritorio']);
+            Route::patch('/puestos/{puesto}/meta', [App\Http\Controllers\Api\MapaController::class, 'actualizarMetaPuesto']);
         });
 
         // Administración de Territorios

@@ -111,11 +111,40 @@
 
           <!-- Meta Operativa -->
           <div class="pt-1 border-t border-gray-200/70 space-y-1">
-            <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center justify-between gap-1 text-xs">
               <span class="text-[11px] text-gray-500 font-medium">🎯 Meta Simpatizantes:</span>
-              <span class="font-bold text-blue-700">
-                {{ (simpatizantesCount || 0).toLocaleString('es-CO') }} / {{ metaTerritorio.toLocaleString('es-CO') }} ({{ pctMetaTerritorio }}%)
-              </span>
+              <div v-if="!editandoMetaTerritorio" class="flex items-center gap-1">
+                <span class="font-bold text-blue-700">
+                  {{ (simpatizantesCount || 0).toLocaleString('es-CO') }} / {{ metaTerritorio.toLocaleString('es-CO') }} ({{ pctMetaTerritorio }}%)
+                </span>
+                <button
+                  v-if="!esDepartamento && territorioActual?.id"
+                  type="button"
+                  title="Editar meta de este municipio"
+                  class="w-5 h-5 rounded hover:bg-blue-100 text-blue-600 flex items-center justify-center text-[11px] transition cursor-pointer"
+                  @click="iniciarEdicionMetaTerritorio"
+                >✏️</button>
+              </div>
+              <form v-else class="flex items-center gap-1" @submit.prevent="guardarMetaTerritorio">
+                <input
+                  v-model.number="metaEditValor"
+                  type="number"
+                  min="1"
+                  max="500000"
+                  class="w-20 px-1.5 py-0.5 text-xs font-mono font-bold text-right border border-blue-400 rounded bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  autofocus
+                />
+                <button
+                  type="submit"
+                  :disabled="guardandoMetaTerritorio"
+                  class="px-1.5 py-0.5 text-[10px] font-bold bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                >✓</button>
+                <button
+                  type="button"
+                  class="px-1.5 py-0.5 text-[10px] font-bold bg-gray-200 text-gray-700 rounded hover:bg-gray-300 cursor-pointer"
+                  @click="editandoMetaTerritorio = false"
+                >✕</button>
+              </form>
             </div>
             <div class="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden">
               <div
@@ -686,6 +715,9 @@ import 'leaflet/dist/leaflet.css'
 import 'leaflet.markercluster/dist/MarkerCluster.css'
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
 import 'leaflet.markercluster'
+import { useMapaStore } from '@/stores/mapa'
+
+const mapaStore = useMapaStore()
 
 const props = defineProps({
   hijos:            { type: Array,   default: () => [] },
@@ -998,10 +1030,44 @@ const mesasDisplay = computed(() => {
   return props.puestos.reduce((s, p) => s + (p.total_mesas || 0), 0) || 0
 })
 
+const editandoMetaTerritorio = ref(false)
+const metaEditValor = ref(0)
+const guardandoMetaTerritorio = ref(false)
+
 const metaTerritorio = computed(() => {
-  if (esDepartamento.value) return 2770
+  if (props.estadisticas?.meta_votos > 0) return Number(props.estadisticas.meta_votos)
+  if (props.territorioActual?.meta_votos > 0) return Number(props.territorioActual.meta_votos)
+  if (esDepartamento.value) {
+    const sumaHijos = props.hijos.reduce((s, h) => s + Number(h.meta_votos || 0), 0)
+    return sumaHijos > 0 ? sumaHijos : 2770
+  }
+  if (props.puestos.length && props.puestos[0]?.meta_municipio > 0) {
+    return Number(props.puestos[0].meta_municipio)
+  }
   if (esManizales.value) return 1500
   return Math.max(100, (props.puestos.length || 5) * 35)
+})
+
+function iniciarEdicionMetaTerritorio() {
+  metaEditValor.value = metaTerritorio.value
+  editandoMetaTerritorio.value = true
+}
+
+async function guardarMetaTerritorio() {
+  if (!props.territorioActual?.id || !metaEditValor.value || metaEditValor.value < 1) return
+  guardandoMetaTerritorio.value = true
+  try {
+    await mapaStore.actualizarMetaTerritorio(props.territorioActual.id, metaEditValor.value)
+    editandoMetaTerritorio.value = false
+  } catch (e) {
+    console.error('Error actualizando meta del municipio:', e)
+  } finally {
+    guardandoMetaTerritorio.value = false
+  }
+}
+
+watch(() => props.territorioActual?.id, () => {
+  editandoMetaTerritorio.value = false
 })
 
 const pctMetaTerritorio = computed(() => {
@@ -1667,8 +1733,8 @@ function renderPuestos() {
 
   puestosFiltrados.forEach(p => {
     const totalSimp = p.conteo ?? p.simpatizantes_count ?? 0
-    const meta = Math.max(20, (p.total_mesas || 1) * 25)
-    const pctMeta = Math.min(100, Math.round((totalSimp / meta) * 100))
+    const meta = Number(p.meta_votos || Math.max(15, (p.total_mesas || 1) * 10))
+    const pctMeta = p.porcentaje_meta ?? (meta > 0 ? Math.min(100, Math.round((totalSimp / meta) * 100)) : 0)
     const nombreCorto = obtenerNombreCortoPuesto(p.nombre)
 
     // Color del Pin (Estándar vs Semáforo)
