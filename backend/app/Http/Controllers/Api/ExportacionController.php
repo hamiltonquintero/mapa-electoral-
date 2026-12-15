@@ -43,7 +43,7 @@ class ExportacionController extends Controller
         $limite = $isSuperAdmin ? 50000 : 10000;
 
         // Construir query con los filtros
-        $query = Simpatizante::with(['territorio:id,nombre', 'candidatos:id,nombre,cargo', 'lote:id,descripcion'])
+        $query = Simpatizante::with(['territorio:id,nombre', 'puesto:id,nombre', 'candidatos:id,nombre,cargo', 'lote:id,descripcion'])
             ->when($request->filled('campana_id'),    fn($q) => $q->where('campana_id', $request->campana_id))
             ->when($request->filled('territorio_id'), fn($q) => $q->where('territorio_id', $request->territorio_id))
             ->when($request->filled('estado'),        fn($q) => $q->where('estado', $request->estado))
@@ -73,9 +73,9 @@ class ExportacionController extends Controller
         // Guardar registro de exportación
         Exportacion::create([
             'user_id'         => $user->id,
-            'tipo'            => 'simpatizantes',
+            'tipo'            => 'datos_personales',
             'filtros'         => $request->only(['campana_id', 'territorio_id', 'estado', 'desde', 'hasta']),
-            'total_registros' => $query->count(),
+            'total_registros' => min($limite, (clone $query)->count()),
             'motivo'          => $request->motivo,
         ]);
 

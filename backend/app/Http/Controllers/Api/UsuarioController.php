@@ -16,7 +16,7 @@ class UsuarioController extends Controller
         $this->middleware('auth:sanctum');
         $this->middleware('permission:usuario.ver')->only(['index', 'show']);
         $this->middleware('permission:usuario.crear')->only(['store']);
-        $this->middleware('permission:usuario.editar')->only(['update', 'asignarRol', 'asignarTerritorio']);
+        $this->middleware('permission:usuario.editar')->only(['update', 'asignarRol', 'asignarTerritorios']);
         $this->middleware('permission:usuario.eliminar')->only(['destroy']);
     }
 
@@ -27,10 +27,11 @@ class UsuarioController extends Controller
 
         if ($request->filled('buscar')) {
             $q = $request->buscar;
-            $query->where(function ($q2) use ($q) {
-                $q2->where('nombres', 'LIKE', "%{$q}%")
-                   ->orWhere('apellidos', 'LIKE', "%{$q}%")
-                   ->orWhere('email', 'LIKE', "%{$q}%");
+            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+            $query->where(function ($q2) use ($q, $likeOp) {
+                $q2->where('nombres', $likeOp, "%{$q}%")
+                   ->orWhere('apellidos', $likeOp, "%{$q}%")
+                   ->orWhere('email', $likeOp, "%{$q}%");
             });
         }
 
@@ -39,7 +40,7 @@ class UsuarioController extends Controller
         }
 
         if ($request->filled('activo')) {
-            $query->where('activo', (bool) $request->activo);
+            $query->where('activo', $request->boolean('activo'));
         }
 
         $usuarios = $query->orderBy('nombres')->orderBy('apellidos')->paginate($request->get('per_page', 25));

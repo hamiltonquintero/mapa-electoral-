@@ -90,11 +90,12 @@ class AuditoriaController extends Controller
         // Búsqueda general en acción y detalles
         if ($request->filled('buscar')) {
             $buscar = $request->buscar;
-            $query->where(function($q) use ($buscar) {
-                $q->where('accion', 'LIKE', "%{$buscar}%")
-                  ->orWhere('entidad', 'LIKE', "%{$buscar}%");
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+            $query->where(function($q) use ($buscar, $likeOp) {
+                $q->where('accion', $likeOp, "%{$buscar}%")
+                  ->orWhere('entidad', $likeOp, "%{$buscar}%");
                 
-                if (DB::connection()->getDriverName() === 'pgsql') {
+                if ($likeOp === 'ILIKE') {
                     $q->orWhereRaw("detalle::text ILIKE ?", ["%{$buscar}%"]);
                 } else {
                     $q->orWhere('detalle', 'LIKE', "%{$buscar}%");
@@ -104,7 +105,10 @@ class AuditoriaController extends Controller
 
         // Ordenamiento
         $order = $request->get('order', 'creado_en');
-        $direction = $request->get('direction', 'desc');
+        $direction = strtolower((string) $request->get('direction', 'desc'));
+        if (!in_array($direction, ['asc', 'desc'], true)) {
+            $direction = 'desc';
+        }
         
         $allowedOrders = ['creado_en', 'accion', 'user_id', 'entidad', 'ip'];
         if (!in_array($order, $allowedOrders)) {
@@ -171,7 +175,7 @@ class AuditoriaController extends Controller
 
         // Eventos por usuario (top 10)
         $porUsuario = Auditoria::select('user_id', DB::raw('COUNT(*) as total'))
-            ->with('user:id,name,email')
+            ->with('user:id,nombres,apellidos,email')
             ->where('creado_en', '>=', $desde)
             ->whereNotNull('user_id')
             ->groupBy('user_id')
@@ -458,8 +462,8 @@ class AuditoriaController extends Controller
             ->where('accion', 'login_fallido')
             ->where('creado_en', '>=', Carbon::now()->subHour())
             ->groupBy('user_id')
-            ->having('intentos', '>', 5)
-            ->with('user:id,name,email')
+            ->havingRaw('COUNT(*) > 5')
+            ->with('user:id,nombres,apellidos,email')
             ->get();
 
         if ($loginsFallidos->count() > 0) {
@@ -474,7 +478,7 @@ class AuditoriaController extends Controller
         // 2. Exportaciones grandes
         $exportaciones = Auditoria::where('accion', 'LIKE', 'exportacion_%')
             ->where('creado_en', '>=', $desde)
-            ->with('user:id,name,email')
+            ->with('user:id,nombres,apellidos,email')
             ->get();
 
         if ($exportaciones->count() > 0) {
@@ -491,7 +495,7 @@ class AuditoriaController extends Controller
             $q->where('accion', 'LIKE', '%eliminado%')
               ->orWhere('accion', 'LIKE', '%supresion%');
         })->where('creado_en', '>=', $desde)
-            ->with('user:id,name,email')
+            ->with('user:id,nombres,apellidos,email')
             ->get();
 
         if ($supresiones->count() > 0) {
@@ -508,7 +512,7 @@ class AuditoriaController extends Controller
             $q->where('accion', 'LIKE', '%rol%')
               ->orWhere('accion', 'LIKE', '%permiso%');
         })->where('creado_en', '>=', $desde)
-            ->with('user:id,name,email')
+            ->with('user:id,nombres,apellidos,email')
             ->get();
 
         if ($cambiosPermisos->count() > 0) {
@@ -525,8 +529,8 @@ class AuditoriaController extends Controller
             ->where('creado_en', '>=', $desde)
             ->whereNotNull('user_id')
             ->groupBy('user_id')
-            ->having('ips_distintas', '>', 3)
-            ->with('user:id,name,email')
+            ->havingRaw('COUNT(DISTINCT ip) > 3')
+            ->with('user:id,nombres,apellidos,email')
             ->get();
 
         if ($ipsPorUsuario->count() > 0) {

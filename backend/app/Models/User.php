@@ -28,7 +28,12 @@ class User extends Authenticatable
         'google2fa_enabled',
         'two_factor_enabled',
         'google2fa_secret',
+        'google2fa_verified_at',
         'activo',
+        'intentos_fallidos',
+        'bloqueado_hasta',
+        'ultimo_acceso',
+        'ultima_ip',
     ];
 
     /**

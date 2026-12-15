@@ -97,10 +97,11 @@ class SimpatizanteController extends Controller
         // Búsqueda por nombre, apellido, nombre completo o cédula
         if ($request->filled('buscar')) {
             $buscar = trim((string) $request->buscar);
-            $query->where(function ($q) use ($buscar) {
-                $q->where('nombres', 'LIKE', "%{$buscar}%")
-                  ->orWhere('apellidos', 'LIKE', "%{$buscar}%")
-                  ->orWhereRaw("CONCAT(nombres, ' ', apellidos) LIKE ?", ["%{$buscar}%"]);
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+            $query->where(function ($q) use ($buscar, $likeOp) {
+                $q->where('nombres', $likeOp, "%{$buscar}%")
+                  ->orWhere('apellidos', $likeOp, "%{$buscar}%")
+                  ->orWhereRaw("CONCAT(nombres, ' ', apellidos) {$likeOp} ?", ["%{$buscar}%"]);
                 
                 // Si parece una cédula (solo números), buscar por hash
                 if (is_numeric($buscar)) {
@@ -260,7 +261,7 @@ class SimpatizanteController extends Controller
             'candidato_ids' => 'sometimes|nullable|array',
             'candidato_ids.*' => 'exists:candidatos,id',
             'observaciones' => 'sometimes|nullable|string|max:500',
-            'estado' => ['sometimes', Rule::in(['borrador', 'validado', 'pendiente_evidencia', 'rechazado'])],
+            'estado' => ['sometimes', Rule::in(['borrador', 'validado', 'observado', 'retirado', 'pendiente_evidencia'])],
         ]);
 
         // Verificar acceso al nuevo territorio si cambió
@@ -305,13 +306,15 @@ class SimpatizanteController extends Controller
             $simpatizante->actualizado_por = $request->user()->id;
             $simpatizante->save();
 
-            // Persistir historial de cambios
+            // Persistir historial de cambios (enmascarando campos PII)
+            $camposPii = ['cedula', 'telefono', 'correo', 'direccion'];
             foreach ($cambios as $campo => $valores) {
+                $esPii = in_array($campo, $camposPii, true);
                 $simpatizante->historialCambios()->create([
                     'user_id'        => $request->user()->id,
                     'campo'          => $campo,
-                    'valor_anterior' => is_scalar($valores['anterior']) ? (string) $valores['anterior'] : json_encode($valores['anterior']),
-                    'valor_nuevo'    => is_scalar($valores['nuevo']) ? (string) $valores['nuevo'] : json_encode($valores['nuevo']),
+                    'valor_anterior' => $esPii ? '[PROTEGIDO]' : (is_scalar($valores['anterior']) ? (string) $valores['anterior'] : json_encode($valores['anterior'])),
+                    'valor_nuevo'    => $esPii ? '[ACTUALIZADO]' : (is_scalar($valores['nuevo']) ? (string) $valores['nuevo'] : json_encode($valores['nuevo'])),
                     'creado_en'      => now(),
                 ]);
             }
@@ -396,15 +399,17 @@ class SimpatizanteController extends Controller
         $this->authorize('update', $simpatizante);
 
         $validated = $request->validate([
-            'estado' => ['required', Rule::in(['borrador', 'validado', 'pendiente_evidencia', 'rechazado'])],
+            'estado' => ['required', Rule::in(['borrador', 'validado', 'observado', 'retirado', 'pendiente_evidencia'])],
             'observaciones' => 'nullable|string|max:500',
+            'motivo' => 'nullable|string|max:500',
         ]);
 
         $estadoAnterior = $simpatizante->estado;
         
         $simpatizante->estado = $validated['estado'];
-        if (isset($validated['observaciones'])) {
-            $simpatizante->observaciones = $validated['observaciones'];
+        $obs = $validated['observaciones'] ?? $validated['motivo'] ?? null;
+        if ($obs !== null) {
+            $simpatizante->observaciones = $obs;
         }
         $simpatizante->actualizado_por = $request->user()->id;
         $simpatizante->save();
@@ -429,9 +434,13 @@ class SimpatizanteController extends Controller
             'mesa' => 'required|integer|min:1',
         ]);
 
-        // Verificar que el puesto pertenezca al mismo territorio
+        // Verificar que el puesto pertenezca al mismo municipio o jerarquía territorial del simpatizante
         $puesto = \App\Models\PuestoVotacion::findOrFail($validated['puesto_id']);
-        if ($puesto->territorio_id !== $simpatizante->territorio_id) {
+        $descendientesPuesto = \App\Models\Territorio::obtenerDescendientesIds((int) $puesto->territorio_id);
+        $descendientesSimp   = \App\Models\Territorio::obtenerDescendientesIds((int) $simpatizante->territorio_id);
+        $mismoAmbito = in_array((int) $simpatizante->territorio_id, $descendientesPuesto, true)
+            || in_array((int) $puesto->territorio_id, $descendientesSimp, true);
+        if (!$mismoAmbito) {
             return response()->json([
                 'message' => 'El puesto de votación no pertenece al territorio del simpatizante'
             ], 422);

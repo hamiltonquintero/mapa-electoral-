@@ -20,7 +20,7 @@ export const simpatizanteService = {
     api.post('/simpatizantes/buscar-duplicados', { cedula, campana_id: campaniaId }),
 
   cambiarEstado: (id, estado, motivo) =>
-    api.post(`/simpatizantes/${id}/cambiar-estado`, { estado, motivo }),
+    api.post(`/simpatizantes/${id}/cambiar-estado`, { estado, observaciones: motivo }),
 
   asignarPuestoMesa: (id, puestoId, mesa) =>
     api.post(`/simpatizantes/${id}/asignar-puesto-mesa`, { puesto_id: puestoId, mesa }),

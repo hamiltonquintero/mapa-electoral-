@@ -45,9 +45,9 @@
             <h3 class="text-sm font-semibold text-gray-700 mb-4">Ubicación electoral</h3>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <DetalleField label="Municipio/Zona" :value="simpatizante.territorio?.nombre ?? '—'" />
-              <DetalleField label="Puesto de votación" :value="simpatizante.puesto_votacion?.nombre ?? '—'" />
+              <DetalleField label="Puesto de votación" :value="simpatizante.puesto?.nombre ?? simpatizante.puesto_votacion?.nombre ?? '—'" />
               <DetalleField label="Mesa" :value="simpatizante.mesa ?? '—'" />
-              <DetalleField label="Líder responsable" :value="simpatizante.lider?.name ?? '—'" />
+              <DetalleField label="Líder responsable" :value="simpatizante.lider?.nombre_completo ?? simpatizante.lider?.name ?? '—'" />
             </dl>
           </div>
 
@@ -76,9 +76,9 @@
                 class="text-xs text-gray-600"
               >
                 <span class="absolute -left-1.5 w-3 h-3 rounded-full bg-primary-400 ring-2 ring-white" />
-                <time class="text-gray-400">{{ formatDate(h.creado_en) }}</time>
+                <time class="text-gray-400">{{ formatDate(h.creado_en ?? h.created_at) }}</time>
                 <span class="mx-1">·</span>
-                <strong>{{ h.usuario?.name }}</strong> cambió
+                <strong>{{ h.usuario?.nombre_completo ?? h.usuario?.name ?? 'Usuario' }}</strong> cambió
                 <em>{{ h.campo }}</em>
               </li>
             </ol>
@@ -93,8 +93,8 @@
             <div v-if="simpatizante.formulario">
               <div class="aspect-[3/4] bg-gray-100 rounded-lg overflow-hidden mb-2">
                 <img
-                  v-if="simpatizante.formulario.url_temporal"
-                  :src="simpatizante.formulario.url_temporal"
+                  v-if="simpatizante.formulario.url ?? simpatizante.formulario.url_temporal"
+                  :src="simpatizante.formulario.url ?? simpatizante.formulario.url_temporal"
                   class="w-full h-full object-cover"
                   alt="Formulario"
                 />
@@ -116,9 +116,9 @@
           <div class="card p-5">
             <h3 class="text-sm font-semibold text-gray-700 mb-3">Metadatos</h3>
             <dl class="space-y-2">
-              <DetalleField label="Lote" :value="simpatizante.lote?.descripcion ?? '—'" small />
-              <DetalleField label="Creado por" :value="simpatizante.creado_por_usuario?.name ?? '—'" small />
-              <DetalleField label="Fecha registro" :value="formatDate(simpatizante.creado_en)" small />
+              <DetalleField label="Lote" :value="simpatizante.lote?.descripcion ?? simpatizante.lote?.nombre ?? '—'" small />
+              <DetalleField label="Creado por" :value="simpatizante.creador?.nombre_completo ?? simpatizante.creado_por_usuario?.name ?? '—'" small />
+              <DetalleField label="Fecha registro" :value="formatDate(simpatizante.created_at ?? simpatizante.creado_en)" small />
             </dl>
           </div>
 
@@ -168,7 +168,8 @@ const loading      = ref(false)
 const accionesEstado = [
   { estado: 'validado',            label: '✓ Marcar como validado' },
   { estado: 'pendiente_evidencia', label: '⏳ Marcar pendiente evidencia' },
-  { estado: 'rechazado',           label: '✗ Rechazar' },
+  { estado: 'observado',           label: '⚠️ Marcar como observado' },
+  { estado: 'retirado',            label: '✗ Marcar como retirado' },
 ]
 
 function formatDate(d) {

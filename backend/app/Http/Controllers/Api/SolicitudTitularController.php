@@ -27,13 +27,13 @@ class SolicitudTitularController extends Controller
     public function index(Request $request)
     {
         $query = SolicitudTitular::with('simpatizante:id,nombres,apellidos')
-            ->orderBy('creado_en', 'desc');
+            ->orderBy('created_at', 'desc');
 
         if ($request->filled('tipo'))   $query->where('tipo', $request->tipo);
         if ($request->filled('estado')) $query->where('estado', $request->estado);
 
         // Alertar sobre solicitudes vencidas
-        $vencidas = SolicitudTitular::pendienteVencida()->count();
+        $vencidas = SolicitudTitular::vencidas()->count();
 
         $solicitudes = $query->paginate($request->get('per_page', 25));
 
@@ -73,7 +73,7 @@ class SolicitudTitularController extends Controller
         $solicitud = SolicitudTitular::create([
             'tipo'            => $request->tipo,
             'simpatizante_id' => $request->simpatizante_id,
-            'estado'          => 'pendiente',
+            'estado'          => 'recibida',
             'fecha_recepcion' => now(),
             'fecha_limite'    => now()->addDays(15), // 15 días hábiles según Ley 1581
             'resuelta_en'     => null,
@@ -95,7 +95,7 @@ class SolicitudTitularController extends Controller
     public function update(Request $request, SolicitudTitular $solicitudTitular)
     {
         $request->validate([
-            'estado' => 'required|in:en_proceso,resuelta,rechazada',
+            'estado' => 'required|in:recibida,en_revision,resuelta,rechazada',
             'notas'  => 'nullable|string',
         ]);
 
@@ -134,10 +134,10 @@ class SolicitudTitularController extends Controller
             'cedula_hash'     => $simpatizante->cedula_hash,
         ]);
 
-        // Eliminar datos personales (PII)
+        // Eliminar datos personales (PII) manteniendo columnas NOT NULL válidas
         $simpatizante->update([
-            'cedula_cifrada'   => null,
-            'cedula_hash'      => null,
+            'cedula_cifrada'   => '[SUPRIMIDO]',
+            'cedula_hash'      => hash('sha256', 'SUPRIMIDO_' . $simpatizanteId . '_' . now()->timestamp),
             'telefono_cifrado' => null,
             'correo_cifrado'   => null,
             'direccion_cifrada'=> null,

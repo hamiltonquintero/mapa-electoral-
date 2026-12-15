@@ -27,17 +27,19 @@ class PuestoVotacionController extends Controller
             $query->whereIn('territorio_id', $ids);
         }
 
+        $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+
         if ($request->filled('comuna')) {
-            $query->where('comuna', 'LIKE', '%' . $request->comuna . '%');
+            $query->where('comuna', $likeOp, '%' . $request->comuna . '%');
         }
 
         if ($request->filled('buscar')) {
             $q = $request->buscar;
-            $query->where(function ($q2) use ($q) {
-                $q2->where('nombre', 'LIKE', "%{$q}%")
-                   ->orWhere('direccion', 'LIKE', "%{$q}%")
-                   ->orWhere('comuna', 'LIKE', "%{$q}%")
-                   ->orWhere('codigo_registraduria', 'LIKE', "%{$q}%");
+            $query->where(function ($q2) use ($q, $likeOp) {
+                $q2->where('nombre', $likeOp, "%{$q}%")
+                   ->orWhere('direccion', $likeOp, "%{$q}%")
+                   ->orWhere('comuna', $likeOp, "%{$q}%")
+                   ->orWhere('codigo_registraduria', $likeOp, "%{$q}%");
             });
         }
 
@@ -72,7 +74,7 @@ class PuestoVotacionController extends Controller
             'total_mesas'           => 'required|integer|min:1',
             'latitud'               => 'nullable|numeric|between:-90,90',
             'longitud'              => 'nullable|numeric|between:-180,180',
-            'codigo_registraduria'  => 'nullable|string|max:50',
+            'codigo_registraduria'  => 'nullable|string|max:20',
         ]);
 
         $data = $request->only([

@@ -54,12 +54,12 @@ export const useMapaStore = defineStore('mapa', () => {
       lista = lista.filter(p => (p.conteo ?? 0) === 0)
     } else if (cob === 'criticos') {
       lista = lista.filter(p => {
-        const meta = Math.max(20, (p.total_mesas || 1) * 25)
+        const meta = Number(p.meta_votos || Math.max(15, (p.total_mesas || 1) * 10))
         return ((p.conteo ?? 0) / meta) * 100 < 35
       })
     } else if (cob === 'meta_cumplida') {
       lista = lista.filter(p => {
-        const meta = Math.max(20, (p.total_mesas || 1) * 25)
+        const meta = Number(p.meta_votos || Math.max(15, (p.total_mesas || 1) * 10))
         return ((p.conteo ?? 0) / meta) * 100 >= 75
       })
     }
@@ -188,8 +188,14 @@ export const useMapaStore = defineStore('mapa', () => {
       total_validados:       validados,
       total_pendientes:      pendientes,
       total_votaron:         raw.total_votaron ?? 0,
+      total_censo:           raw.total_censo ?? 0,
+      total_mujeres:         raw.total_mujeres ?? 0,
+      total_hombres:         raw.total_hombres ?? 0,
+      total_mesas:           raw.total_mesas ?? 0,
+      total_puestos:         raw.total_puestos ?? 0,
+      meta_votos:            raw.meta_votos ?? 0,
       sin_puesto:            (raw.total_simpatizantes ?? 0) - (raw.con_puesto_mesa ?? 0),
-      porcentaje_validacion: raw.porcentaje_ubicacion ?? 0,
+      porcentaje_validacion: raw.total_simpatizantes > 0 ? Math.round((validados / raw.total_simpatizantes) * 100) : 0,
     }
 
     if (actual?.tipo === 'municipio' || esZona.value || hijos.value.length === 0) {

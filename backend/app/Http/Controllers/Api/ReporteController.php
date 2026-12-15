@@ -104,7 +104,7 @@ class ReporteController extends Controller
                     'validados'        => $porEstado->get('validado', 0),
                     'pendientes'       => $porEstado->get('pendiente_evidencia', 0),
                     'borradores'       => $porEstado->get('borrador', 0),
-                    'rechazados'       => $porEstado->get('rechazado', 0),
+                    'rechazados'       => $porEstado->get('retirado', 0) + $porEstado->get('observado', 0),
                 ],
                 'evolucion'     => $evolucion,
                 'top_municipios' => $topMunicipios,
@@ -126,7 +126,12 @@ class ReporteController extends Controller
         $sinMesa      = (clone $base)->whereNull('mesa')->count();
         $sinZona      = (clone $base)->whereNull('territorio_id')->count();
         $sinEvidencia = (clone $base)->where('estado', 'pendiente_evidencia')->count();
-        $rechazados   = (clone $base)->where('estado', 'rechazado')->count();
+        $rechazados   = (clone $base)->whereIn('estado', ['retirado', 'observado'])->count();
+        $completos    = (clone $base)
+            ->whereNotNull('puesto_id')
+            ->whereNotNull('mesa')
+            ->where('estado', '!=', 'pendiente_evidencia')
+            ->count();
 
         return response()->json([
             'message' => 'Calidad de datos',
@@ -138,7 +143,7 @@ class ReporteController extends Controller
                 'pendiente_evidencia'   => $sinEvidencia,
                 'rechazados'            => $rechazados,
                 'porcentaje_completos'  => $total > 0
-                    ? round((($total - $sinPuesto - $sinMesa - $sinEvidencia) / $total) * 100, 1)
+                    ? round(($completos / $total) * 100, 1)
                     : 0,
             ],
         ]);

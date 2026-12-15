@@ -35,20 +35,24 @@ class ImportacionController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Importacion::with(['lote', 'creadoPor'])
+        $query = Importacion::with(['creadoPor:id,nombres,apellidos,email', 'campana:id,nombre'])
             ->orderBy('created_at', 'desc');
 
         // Filtros
-        if ($request->has('campana_id')) {
+        if ($request->filled('campana_id')) {
             $query->where('campana_id', $request->campana_id);
         }
 
-        if ($request->has('estado')) {
+        if ($request->filled('estado')) {
             $query->where('estado', $request->estado);
         }
 
-        if ($request->has('revertida')) {
-            $query->where('revertida', $request->revertida === 'true');
+        if ($request->filled('revertida')) {
+            if ($request->boolean('revertida')) {
+                $query->whereNotNull('revertido_en');
+            } else {
+                $query->whereNull('revertido_en');
+            }
         }
 
         $importaciones = $query->paginate($request->input('por_pagina', 20));
@@ -61,35 +65,30 @@ class ImportacionController extends Controller
      */
     public function show(string $id): JsonResponse
     {
-        $importacion = Importacion::with(['lote', 'creadoPor', 'campana'])
+        $importacion = Importacion::with(['creadoPor:id,nombres,apellidos,email', 'campana:id,nombre'])
             ->findOrFail($id);
 
         return response()->json([
             'data' => [
                 'id' => $importacion->id,
-                'nombre_archivo' => $importacion->nombre_archivo,
-                'campana' => [
+                'archivo_original' => $importacion->archivo_original,
+                'nombre_archivo' => $importacion->archivo_original,
+                'campana' => $importacion->campana ? [
                     'id' => $importacion->campana->id,
                     'nombre' => $importacion->campana->nombre,
-                ],
-                'lote' => [
-                    'id' => $importacion->lote->id,
-                    'nombre' => $importacion->lote->nombre,
-                ],
-                'total_filas' => $importacion->total_filas,
-                'filas_procesadas' => $importacion->filas_procesadas,
-                'filas_exitosas' => $importacion->filas_exitosas,
-                'filas_fallidas' => $importacion->filas_fallidas,
+                ] : null,
+                'filas_total' => $importacion->filas_total,
+                'filas_ok' => $importacion->filas_ok,
+                'filas_error' => $importacion->filas_error,
                 'estado' => $importacion->estado,
-                'revertida' => $importacion->revertida,
-                'errores' => $importacion->errores ? json_decode($importacion->errores) : null,
-                'creado_por' => [
+                'revertida' => (bool) $importacion->revertido_en,
+                'errores' => $importacion->errores,
+                'creado_por' => $importacion->creadoPor ? [
                     'id' => $importacion->creadoPor->id,
                     'nombre_completo' => $importacion->creadoPor->nombre_completo,
-                ],
-                'created_at' => $importacion->created_at->toISOString(),
-                'completada_en' => $importacion->completada_en?->toISOString(),
-                'revertida_en' => $importacion->revertida_en?->toISOString(),
+                ] : null,
+                'created_at' => $importacion->created_at?->toISOString(),
+                'revertido_en' => $importacion->revertido_en?->toISOString(),
             ]
         ]);
     }
@@ -243,7 +242,7 @@ class ImportacionController extends Controller
     {
         $importacion = Importacion::findOrFail($id);
 
-        if ($importacion->revertida) {
+        if ($importacion->revertido_en) {
             return response()->json([
                 'message' => 'Esta importación ya fue revertida'
             ], 422);
@@ -257,7 +256,7 @@ class ImportacionController extends Controller
                 'data' => [
                     'id' => $importacion->id,
                     'registros_eliminados' => $eliminados,
-                    'revertida_en' => $importacion->fresh()->revertida_en->toISOString(),
+                    'revertido_en' => $importacion->fresh()->revertido_en?->toISOString(),
                 ]
             ]);
 

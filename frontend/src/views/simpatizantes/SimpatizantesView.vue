@@ -121,7 +121,8 @@
             <option value="validado">✓ Validado</option>
             <option value="pendiente_evidencia">📎 Pendiente evidencia</option>
             <option value="borrador">⏳ Borrador</option>
-            <option value="rechazado">✕ Rechazado</option>
+            <option value="observado">⚠️ Observado</option>
+            <option value="retirado">✕ Retirado</option>
           </select>
         </div>
 
@@ -518,26 +519,39 @@ function exportarExcelCSV() {
 async function cargarTerritorios() {
   try {
     const raizRes = await api.get('/mapa')
-    const raices = raizRes.data?.data ?? []
+    const rawRaices = raizRes.data?.data ?? []
+    const raices = Array.isArray(rawRaices) ? rawRaices : Object.values(rawRaices)
     let muns = []
     if (raices.length === 1 && raices[0].tipo === 'departamento') {
       const hijosRes = await api.get(`/mapa/territorios/${raices[0].id}/hijos`)
-      muns = hijosRes.data?.data ?? []
+      const rawHijos = hijosRes.data?.data ?? []
+      muns = Array.isArray(rawHijos) ? rawHijos : Object.values(rawHijos)
     } else {
       muns = raices
+    }
+
+    // Fallback directo a /territorios?tipo=municipio si /mapa no devolvió municipios
+    if (!muns.length) {
+      const tRes = await api.get('/territorios', { params: { tipo: 'municipio', por_pagina: 50 } })
+      const rawT = tRes.data?.data ?? []
+      muns = Array.isArray(rawT) ? rawT : Object.values(rawT)
     }
 
     const zonasPorMun = await Promise.allSettled(
       muns.map(m => api.get(`/mapa/territorios/${m.id}/hijos`))
     )
 
-    municipios.value = muns.map((m, idx) => ({
-      ...m,
-      zonas: zonasPorMun[idx].status === 'fulfilled'
+    municipios.value = muns.map((m, idx) => {
+      const rawZ = zonasPorMun[idx].status === 'fulfilled'
         ? (zonasPorMun[idx].value.data?.data ?? [])
-        : [],
-    })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
-  } catch {
+        : []
+      return {
+        ...m,
+        zonas: Array.isArray(rawZ) ? rawZ : Object.values(rawZ),
+      }
+    }).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'))
+  } catch (e) {
+    console.error('Error cargando territorios en SimpatizantesView:', e)
     municipios.value = []
   }
 }

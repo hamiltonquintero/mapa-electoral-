@@ -29,8 +29,8 @@
       </select>
       <select v-model="filtros.estado" class="input text-sm w-40" @change="cargar(1)">
         <option value="">Todos los estados</option>
-        <option value="pendiente">Pendiente</option>
-        <option value="en_proceso">En proceso</option>
+        <option value="recibida">Recibida</option>
+        <option value="en_revision">En revisión</option>
         <option value="resuelta">Resuelta</option>
         <option value="rechazada">Rechazada</option>
       </select>
@@ -97,7 +97,7 @@
               </div>
               <FormField label="Nuevo estado">
                 <select v-model="actualizacion.estado" class="input text-sm">
-                  <option value="en_proceso">En proceso</option>
+                  <option value="en_revision">En revisión</option>
                   <option value="resuelta">Resuelta</option>
                   <option value="rechazada">Rechazada</option>
                 </select>
@@ -179,11 +179,11 @@ const alertasVencidas = ref(0)
 const seleccionada = ref(null)
 const showCrear   = ref(false)
 const filtros     = reactive({ tipo: '', estado: '' })
-const actualizacion = reactive({ estado: 'en_proceso', notas: '' })
+const actualizacion = reactive({ estado: 'en_revision', notas: '' })
 const nuevaSolicitud = reactive({ tipo: '', simpatizante_id: '', notas: '' })
 
 const formatDate = (d) => d ? dayjs(d).format('DD/MM/YYYY') : '—'
-const esVencida  = (s) => s.estado === 'pendiente' && dayjs().isAfter(dayjs(s.fecha_limite))
+const esVencida  = (s) => ['recibida', 'en_revision'].includes(s.estado) && dayjs().isAfter(dayjs(s.fecha_limite))
 
 const tipoBadge = (t) => ({
   consulta:      'badge-blue',
@@ -192,15 +192,15 @@ const tipoBadge = (t) => ({
 }[t] ?? 'badge-gray')
 
 const estadoBadge = (e) => ({
-  pendiente:  'badge-yellow',
-  en_proceso: 'badge-blue',
-  resuelta:   'badge-green',
-  rechazada:  'badge-red',
+  recibida:    'badge-yellow',
+  en_revision: 'badge-blue',
+  resuelta:    'badge-green',
+  rechazada:   'badge-red',
 }[e] ?? 'badge-gray')
 
 function seleccionar(s) {
   seleccionada.value = s
-  actualizacion.estado = 'en_proceso'
+  actualizacion.estado = 'en_revision'
   actualizacion.notas = s.notas ?? ''
 }
 

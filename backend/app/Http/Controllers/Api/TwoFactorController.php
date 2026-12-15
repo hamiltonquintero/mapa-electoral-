@@ -118,7 +118,7 @@ class TwoFactorController extends Controller
     {
         $request->validate([
             'password' => 'required|string',
-            'code' => 'required_if:current_2fa_enabled,true|string|size:6',
+            'code' => 'required|string|size:6',
         ]);
 
         $user = $request->user();

@@ -63,12 +63,18 @@
             <div v-if="qrCode" class="space-y-3">
               <p class="text-sm text-gray-600">Escanea este código QR con tu app de autenticación:</p>
               <div class="bg-white border border-gray-200 rounded-lg p-4 inline-block" v-html="qrCode" />
-              <div>
-                <label class="label text-xs">Código de verificación</label>
-                <div class="flex gap-2">
-                  <input v-model="codigoVerif" type="text" inputmode="numeric" maxlength="6"
-                    class="input font-mono text-lg tracking-widest w-36" placeholder="000000" />
-                  <button class="btn-primary btn-sm" @click="enable2fa" :disabled="!codigoVerif">Activar</button>
+              <div class="space-y-2 max-w-xs">
+                <div>
+                  <label class="label text-xs">Contraseña actual</label>
+                  <input v-model="password2fa" type="password" class="input text-sm" placeholder="Tu contraseña" />
+                </div>
+                <div>
+                  <label class="label text-xs">Código de verificación (6 dígitos)</label>
+                  <div class="flex gap-2">
+                    <input v-model="codigoVerif" type="text" inputmode="numeric" maxlength="6"
+                      class="input font-mono text-lg tracking-widest w-36" placeholder="000000" />
+                    <button class="btn-primary btn-sm" @click="enable2fa" :disabled="!codigoVerif || !password2fa">Activar</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -76,12 +82,18 @@
 
           <!-- Desactivar 2FA -->
           <template v-else>
-            <div>
-              <label class="label text-xs">Código para desactivar</label>
-              <div class="flex gap-2">
-                <input v-model="codigoDesact" type="text" inputmode="numeric" maxlength="6"
-                  class="input font-mono w-36" placeholder="000000" />
-                <button class="btn-danger btn-sm" @click="disable2fa" :disabled="!codigoDesact">Desactivar</button>
+            <div class="space-y-2 max-w-xs">
+              <div>
+                <label class="label text-xs">Contraseña actual</label>
+                <input v-model="password2fa" type="password" class="input text-sm" placeholder="Tu contraseña" />
+              </div>
+              <div>
+                <label class="label text-xs">Código para desactivar (6 dígitos)</label>
+                <div class="flex gap-2">
+                  <input v-model="codigoDesact" type="text" inputmode="numeric" maxlength="6"
+                    class="input font-mono w-36" placeholder="000000" />
+                  <button class="btn-danger btn-sm" @click="disable2fa" :disabled="!codigoDesact || !password2fa">Desactivar</button>
+                </div>
               </div>
             </div>
           </template>
@@ -124,6 +136,7 @@ const status2fa    = ref(null)
 const qrCode       = ref('')
 const codigoVerif  = ref('')
 const codigoDesact = ref('')
+const password2fa  = ref('')
 const loading2fa   = ref(false)
 
 async function cerrarSesion() {
@@ -152,24 +165,26 @@ async function setup2fa() {
 
 async function enable2fa() {
   try {
-    await authService.enable2fa(codigoVerif.value)
+    await authService.enable2fa(codigoVerif.value, password2fa.value)
     toasts.success('2FA activado correctamente')
     qrCode.value = ''
     codigoVerif.value = ''
+    password2fa.value = ''
     await cargarStatus2fa()
-  } catch {
-    toasts.error('Código incorrecto')
+  } catch (e) {
+    toasts.error(e.response?.data?.message || 'Código o contraseña incorrectos')
   }
 }
 
 async function disable2fa() {
   try {
-    await authService.disable2fa(codigoDesact.value)
+    await authService.disable2fa(codigoDesact.value, password2fa.value)
     toasts.success('2FA desactivado')
     codigoDesact.value = ''
+    password2fa.value = ''
     await cargarStatus2fa()
-  } catch {
-    toasts.error('Código incorrecto')
+  } catch (e) {
+    toasts.error(e.response?.data?.message || 'Código o contraseña incorrectos')
   }
 }
 

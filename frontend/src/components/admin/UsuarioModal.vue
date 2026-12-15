@@ -97,7 +97,12 @@ async function guardar() {
   saving.value = true
   try {
     if (props.usuario) {
-      await usuarioService.update(props.usuario.id, form)
+      const payload = { ...form }
+      if (!payload.password) {
+        delete payload.password
+        delete payload.password_confirmation
+      }
+      await usuarioService.update(props.usuario.id, payload)
       if (form.rol && form.rol !== props.usuario.roles?.[0]?.name) {
         await usuarioService.asignarRol(props.usuario.id, form.rol)
       }

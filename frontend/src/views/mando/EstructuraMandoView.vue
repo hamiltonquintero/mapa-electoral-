@@ -971,8 +971,8 @@
                   <strong class="text-slate-800 truncate">
                     <template v-if="asig.nivel === 'municipio'">{{ asig.municipio }}</template>
                     <template v-else-if="asig.nivel === 'comuna'">{{ asig.comuna }} ({{ asig.municipio }})</template>
-                    <template v-else-if="asig.nivel === 'puesto'">{{ asig.puesto?.nombre || `Puesto #${asig.puesto_id}` }}</template>
-                    <template v-else>Mesa #{{ asig.mesa }} — {{ asig.puesto?.nombre || 'Puesto' }}</template>
+                    <template v-else-if="asig.nivel === 'puesto'">{{ asig.puesto?.nombre || (asig.puesto_id ? (mapa.puestos.find(x => Number(x.id) === Number(asig.puesto_id))?.nombre || `Puesto #${asig.puesto_id}`) : (asig.comuna || asig.municipio || 'Puesto sin vincular')) }}</template>
+                    <template v-else>Mesa #{{ asig.mesa }} — {{ asig.puesto?.nombre || (asig.puesto_id ? (mapa.puestos.find(x => Number(x.id) === Number(asig.puesto_id))?.nombre || `Puesto #${asig.puesto_id}`) : (asig.municipio || 'Puesto')) }}</template>
                   </strong>
                 </div>
                 <button

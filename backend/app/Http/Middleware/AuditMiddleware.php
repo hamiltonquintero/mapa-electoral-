@@ -109,15 +109,19 @@ class AuditMiddleware
             [$tablaAfectada, $registroId] = $this->extractAffectedResource($request, $response);
 
             Auditoria::create([
-                'usuario_id' => $user?->id,
-                'accion' => $accion,
-                'tabla_afectada' => $tablaAfectada,
-                'registro_id' => $registroId,
-                'datos_relevantes' => $datosRelevantes,
-                'ip' => $request->ip(),
+                'user_id'    => $user?->id,
+                'rol'        => $user?->roles->first()?->name,
+                'accion'     => $accion,
+                'entidad'    => $tablaAfectada,
+                'entidad_id' => $registroId,
+                'ip'         => $request->ip(),
                 'user_agent' => $request->userAgent(),
-                'resultado' => $response->isSuccessful() ? 'exitoso' : 'fallido',
-                'codigo_http' => $response->getStatusCode(),
+                'detalle'    => [
+                    'datos'       => $datosRelevantes,
+                    'resultado'   => $response->isSuccessful() ? 'exitoso' : 'fallido',
+                    'codigo_http' => $response->getStatusCode(),
+                ],
+                'creado_en'  => now(),
             ]);
 
         } catch (\Exception $e) {

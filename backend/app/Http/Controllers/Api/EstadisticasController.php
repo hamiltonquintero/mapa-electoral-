@@ -56,7 +56,7 @@ class EstadisticasController extends Controller
 
         if ($request->filled('ha_votado')) {
             $hv = $request->input('ha_votado');
-            $val = ($hv === 'votaron' || $hv === '1' || $hv === 1 || $hv === true) ? 1 : 0;
+            $val = ($hv === 'votaron' || $hv === '1' || $hv === 1 || $hv === true || $hv === 'true');
             $baseQuery->where('ha_votado', $val);
         }
 

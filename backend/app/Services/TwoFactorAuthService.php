@@ -78,8 +78,9 @@ class TwoFactorAuthService
             return false;
         }
 
-        // Verificar código antes de habilitar
-        if (!$this->verify($user->google2fa_secret, $code)) {
+        // Descifrar y verificar código antes de habilitar
+        $secret = $this->getSecret($user);
+        if (!$secret || !$this->verify($secret, $code)) {
             return false;
         }
 

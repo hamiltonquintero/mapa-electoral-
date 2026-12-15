@@ -236,7 +236,7 @@ class MapaController extends Controller
                 'meta_votos' => $hijo->tipo === 'municipio' ? $this->resolverMetaMunicipio($hijo, $respMunicipios) : ($hijo->meta_votos ?: 0),
                 'centroide' => $hijo->centroide_lat_lng,
             ];
-        });
+        })->values();
 
         return response()->json([
             'data' => $data,
@@ -726,10 +726,11 @@ class MapaController extends Controller
         }
 
         $territoriosAccesibles = $user->getAccessibleTerritoryIds();
+        $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
 
         // 1. Territorios (Municipios, Comunas, Veredas, Barrios)
         $territorios = Territorio::whereIn('id', $territoriosAccesibles)
-            ->where('nombre', 'LIKE', "%{$query}%")
+            ->where('nombre', $likeOp, "%{$query}%")
             ->with('padre:id,nombre')
             ->limit(6)
             ->get(['id', 'nombre', 'tipo', 'codigo_divipola', 'centroide_lat', 'centroide_lng', 'padre_id'])
@@ -747,9 +748,9 @@ class MapaController extends Controller
 
         // 2. Puestos de votación
         $puestos = PuestoVotacion::whereIn('territorio_id', $territoriosAccesibles)
-            ->where(function ($q) use ($query) {
-                $q->where('nombre', 'LIKE', "%{$query}%")
-                  ->orWhere('direccion', 'LIKE', "%{$query}%");
+            ->where(function ($q) use ($query, $likeOp) {
+                $q->where('nombre', $likeOp, "%{$query}%")
+                  ->orWhere('direccion', $likeOp, "%{$query}%");
             })
             ->with('territorio:id,nombre')
             ->limit(8)
@@ -757,11 +758,16 @@ class MapaController extends Controller
             ->map(function ($p) {
                 return [
                     'id' => $p->id,
+                    'territorio_id' => $p->territorio_id,
                     'nombre' => $p->nombre,
                     'direccion' => $p->direccion,
+                    'comuna' => $p->comuna,
                     'total_mesas' => $p->total_mesas,
-                    'censo' => $p->censo_total,
-                    'censo_total' => $p->censo_total,
+                    'mujeres' => (int) ($p->mujeres ?? 0),
+                    'hombres' => (int) ($p->hombres ?? 0),
+                    'censo' => (int) ($p->censo_total ?? 0),
+                    'censo_total' => (int) ($p->censo_total ?? 0),
+                    'meta_votos' => $this->resolverMetaPuesto($p),
                     'municipio' => $p->territorio?->nombre,
                     'lat' => (float) $p->latitud,
                     'lng' => (float) $p->longitud,
@@ -778,9 +784,9 @@ class MapaController extends Controller
         }
 
         $simpatizantes = $simpatizantesQuery
-            ->where(function ($q) use ($query) {
-                $q->where('nombres', 'LIKE', "%{$query}%")
-                  ->orWhere('apellidos', 'LIKE', "%{$query}%");
+            ->where(function ($q) use ($query, $likeOp) {
+                $q->where('nombres', $likeOp, "%{$query}%")
+                  ->orWhere('apellidos', $likeOp, "%{$query}%");
             })
             ->with(['puesto:id,nombre', 'territorio:id,nombre'])
             ->limit(6)
@@ -939,10 +945,11 @@ class MapaController extends Controller
         }
 
         if ($buscar !== '') {
-            $query->where(function ($q) use ($buscar) {
-                $q->where('s.nombres', 'LIKE', "%{$buscar}%")
-                  ->orWhere('s.apellidos', 'LIKE', "%{$buscar}%")
-                  ->orWhereRaw("CONCAT(s.nombres, ' ', s.apellidos) LIKE ?", ["%{$buscar}%"]);
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+            $query->where(function ($q) use ($buscar, $likeOp) {
+                $q->where('s.nombres', $likeOp, "%{$buscar}%")
+                  ->orWhere('s.apellidos', $likeOp, "%{$buscar}%")
+                  ->orWhereRaw("CONCAT(s.nombres, ' ', s.apellidos) {$likeOp} ?", ["%{$buscar}%"]);
 
                 if (is_numeric($buscar)) {
                     $hash = (new Simpatizante)->generateBlindIndex($buscar);
