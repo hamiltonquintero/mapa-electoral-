@@ -49,7 +49,7 @@ class AuditoriaController extends Controller
     {
         $perPage = min($request->get('per_page', 50), 500);
 
-        $query = Auditoria::with('user:id,name,email')
+        $query = Auditoria::with('user:id,nombres,apellidos,email')
             ->select('auditoria.*');
 
         // Filtro por usuario
@@ -140,7 +140,7 @@ class AuditoriaController extends Controller
      */
     public function show(string $id)
     {
-        $evento = Auditoria::with('user:id,name,email')
+        $evento = Auditoria::with('user:id,nombres,apellidos,email')
             ->findOrFail($id);
 
         return response()->json([
@@ -288,7 +288,7 @@ class AuditoriaController extends Controller
      */
     public function historialEntidad(string $entidad, string $entidadId)
     {
-        $eventos = Auditoria::with('user:id,name,email')
+        $eventos = Auditoria::with('user:id,nombres,apellidos,email')
             ->where('entidad', $entidad)
             ->where('entidad_id', $entidadId)
             ->orderBy('creado_en', 'desc')
@@ -350,7 +350,7 @@ class AuditoriaController extends Controller
         ]);
 
         // Construir query con filtros (reutilizar lógica de index)
-        $query = Auditoria::with('user:id,name,email');
+        $query = Auditoria::with('user:id,nombres,apellidos,email');
 
         // Aplicar filtros del request
         if ($request->filled('user_id')) {
