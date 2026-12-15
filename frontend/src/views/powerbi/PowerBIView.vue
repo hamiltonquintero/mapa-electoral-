@@ -1070,9 +1070,7 @@ function exportarExcelCSV() {
 }
 
 onMounted(async () => {
-  if (!mapa.puestos.length) {
-    await mapa.cargarPuestos(null)
-  }
+  await mapa.cargarPuestos(null)
   cargarSabanaSimpatizantes()
 })
 </script>

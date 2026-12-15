@@ -1909,7 +1909,7 @@ async function guardarResponsable() {
     comunasSeleccionadas.value    = []
     puestosSeleccionadosIds.value = []
     await cargarResponsables()
-    await mapa.cargarPuestos(mapa.territorioActual?.id ?? null)
+    await mapa.cargarPuestos(null)
     modal.abierto = false
   } catch (e) {
     console.error('Error guardando responsable', e)
@@ -1923,7 +1923,7 @@ async function quitarSectorIndividual(id) {
   try {
     await api.delete(`/responsables/${id}`)
     await cargarResponsables()
-    await mapa.cargarPuestos(mapa.territorioActual?.id ?? null)
+    await mapa.cargarPuestos(null)
   } catch (e) {
     console.error('Error quitando sector', e)
   }
@@ -1934,7 +1934,7 @@ async function eliminarResponsableModal() {
   try {
     await api.delete(`/responsables/${modal.id}`)
     await cargarResponsables()
-    await mapa.cargarPuestos(mapa.territorioActual?.id ?? null)
+    await mapa.cargarPuestos(null)
     modal.abierto = false
   } catch (e) {
     console.error('Error eliminando responsable', e)
@@ -1951,9 +1951,7 @@ function generarLinkWhatsApp(resp, sectorTexto) {
 }
 
 onMounted(async () => {
-  if (!mapa.puestos.length) {
-    await mapa.cargarPuestos(null)
-  }
+  await mapa.cargarPuestos(null)
   await cargarResponsables()
   if (mapa.puestos.length > 0) {
     puestoMesaSeleccionadoId.value = mapa.puestos[0].id

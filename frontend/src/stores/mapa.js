@@ -212,13 +212,19 @@ export const useMapaStore = defineStore('mapa', () => {
   /* ── Acción pública para cargar puestos (usada en Power BI, Mando y Planillas) ── */
   async function cargarPuestos(territorioId = null) {
     await _cargarCampanas()
-    let targetId = territorioId ?? territorioActual.value?.id ?? null
+    let targetId = territorioId
     if (!targetId) {
-      try {
-        const { data } = await mapaService.resumen(apiParams.value)
-        targetId = data.data?.[0]?.id ?? 1
-      } catch {
-        targetId = 1
+      // Siempre cargar desde el territorio raíz (Subregión Centro Sur completa = 137 puestos)
+      const raiz = breadcrumb.value.find(b => b.tipo === 'departamento')
+      if (raiz?.id) {
+        targetId = raiz.id
+      } else {
+        try {
+          const { data } = await mapaService.resumen(apiParams.value)
+          targetId = data.data?.[0]?.id ?? 1
+        } catch {
+          targetId = 1
+        }
       }
     }
     await _cargarPuestos(targetId)

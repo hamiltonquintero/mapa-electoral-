@@ -828,7 +828,7 @@ async function guardarPlanillaCompleta() {
   }
 
   saving.value = false
-  await mapa.cargarPuestos(mapa.territorioActual?.id ?? null)
+  await mapa.cargarPuestos(null)
 
   if (guardados > 0) {
     mensajeGuardadoPlanilla.value = `✓ Se guardaron ${guardados} simpatizantes correctamente.`
@@ -869,9 +869,7 @@ function onPuestoIndividualChange() {
 
 async function cargarCatalogosIniciales() {
   try {
-    if (!mapa.puestos.length) {
-      await mapa.cargarPuestos(null)
-    }
+    await mapa.cargarPuestos(null)
 
     const campRes = await api.get('/campanas')
     const campanas = campRes.data?.data ?? []
