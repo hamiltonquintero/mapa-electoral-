@@ -515,7 +515,7 @@ function exportarExcelCSV() {
   URL.revokeObjectURL(url)
 }
 
-/** Cargar árbol de territorios de Centro Sur (municipios + sus zonas) */
+/** Cargar los 27 municipios de Caldas en una sola petición (sin ráfaga N+1) */
 async function cargarTerritorios() {
   try {
     const raizRes = await api.get('/mapa')
@@ -537,19 +537,9 @@ async function cargarTerritorios() {
       muns = Array.isArray(rawT) ? rawT : Object.values(rawT)
     }
 
-    const zonasPorMun = await Promise.allSettled(
-      muns.map(m => api.get(`/mapa/territorios/${m.id}/hijos`))
-    )
-
-    municipios.value = muns.map((m, idx) => {
-      const rawZ = zonasPorMun[idx].status === 'fulfilled'
-        ? (zonasPorMun[idx].value.data?.data ?? [])
-        : []
-      return {
-        ...m,
-        zonas: Array.isArray(rawZ) ? rawZ : Object.values(rawZ),
-      }
-    }).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'))
+    municipios.value = muns
+      .map(m => ({ ...m, zonas: [] }))
+      .sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'))
   } catch (e) {
     console.error('Error cargando territorios en SimpatizantesView:', e)
     municipios.value = []

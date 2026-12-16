@@ -43,7 +43,7 @@ class PuestoVotacionController extends Controller
             });
         }
 
-        $perPage = min((int) $request->get('per_page', 150), 300);
+        $perPage = min((int) $request->get('per_page', 350), 500);
         $puestos = $query->orderBy('territorio_id')->orderBy('id')->paginate($perPage);
 
         return response()->json([

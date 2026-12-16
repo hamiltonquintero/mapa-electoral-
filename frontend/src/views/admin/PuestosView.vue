@@ -271,7 +271,7 @@ function onBuscarInput() {
 async function cargar(page = 1) {
   loading.value = true
   try {
-    const params = { page, per_page: 200 }
+    const params = { page, per_page: 500 }
     if (filtros.buscar.trim()) params.buscar = filtros.buscar.trim()
     const { data } = await puestoService.list(params)
     puestos.value    = data.data ?? []
