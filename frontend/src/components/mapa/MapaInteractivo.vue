@@ -19,11 +19,11 @@
               </span>
               <span class="text-gray-300 text-xs">•</span>
               <span class="text-[10px] font-semibold text-gray-400">
-                {{ esDepartamento ? 'Subregión' : 'Municipio' }}
+                {{ esDepartamento ? 'Departamento' : 'Municipio' }}
               </span>
             </div>
             <h3 class="text-lg font-black text-gray-900 leading-tight truncate">
-              {{ esDepartamento ? 'Centro Sur (Caldas)' : territorioActual?.nombre }}
+              {{ esDepartamento ? (subregionFiltro || 'Caldas (27 Municipios)') : territorioActual?.nombre }}
             </h3>
           </div>
 
@@ -364,49 +364,42 @@
           </button>
 
           <button
-            v-if="!esDepartamento"
+            v-if="!esDepartamento || subregionFiltro"
             type="button"
             class="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded-full shadow-lg transition flex items-center gap-1 cursor-pointer whitespace-nowrap"
             @click="volverADepartamento"
           >
             <span>←</span>
-            <span>Centro Sur</span>
+            <span>Todo Caldas</span>
           </button>
         </div>
 
-        <!-- Centro: Barra compacta de los 5 Municipios (con scroll suave si falta ancho) -->
+        <!-- Centro: Barra compacta de las 6 Subregiones de Caldas (27 Municipios) -->
         <div class="hidden lg:flex items-center gap-0.5 bg-white/95 backdrop-blur-md p-1 rounded-full shadow-lg border border-slate-200/90 pointer-events-auto whitespace-nowrap max-w-full overflow-x-auto scrollbar-none min-w-0">
           <button
             type="button"
             class="px-2.5 py-1 rounded-full text-[11px] font-bold transition flex items-center gap-1 cursor-pointer"
-            :class="esDepartamento ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
+            :class="esDepartamento && !subregionFiltro ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'"
             @click="volverADepartamento"
           >
             <span>🌐</span>
-            <span>Centro Sur</span>
+            <span>Caldas (27)</span>
           </button>
 
           <div class="w-px h-3.5 bg-slate-200 mx-0.5" />
 
           <button
-            v-for="m in municipiosBarraRapida"
-            :key="m.nombre"
+            v-for="sub in SUBREGIONES_CALDAS"
+            :key="sub.key"
             type="button"
             class="px-2 py-1 rounded-full text-[11px] font-semibold transition flex items-center gap-1 cursor-pointer"
-            :class="esMunicipioActivo(m.nombre)
+            :class="subregionFiltro === sub.key
               ? 'bg-slate-900 text-white font-bold'
               : 'text-slate-700 hover:bg-slate-100'"
-            @click="irAMunicipioRapido(m)"
+            @click="seleccionarSubregionRapida(sub.key)"
           >
-            <span class="w-2 h-2 rounded-full flex-shrink-0" :style="{ backgroundColor: m.color }" />
-            <span>{{ m.nombre }}</span>
-            <span
-              v-if="m.conteo > 0"
-              class="text-[9px] font-black px-1 py-0.1 rounded-full"
-              :class="esMunicipioActivo(m.nombre) ? 'bg-white/20 text-white' : 'bg-blue-50 text-blue-700'"
-            >
-              {{ m.conteo }}
-            </span>
+            <span class="w-2 h-2 rounded-full flex-shrink-0" :style="{ backgroundColor: sub.color }" />
+            <span>{{ sub.label }}</span>
           </button>
         </div>
 
@@ -429,11 +422,19 @@
             >
               <button
                 class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-blue-50 hover:text-blue-700 transition cursor-pointer"
+                :class="{ 'text-blue-600 font-bold bg-blue-50/50': modoColor === 'subregiones' }"
+                @click="cambiarModoColor('subregiones')"
+              >
+                <span>🗺️</span>
+                <span>6 Subregiones</span>
+              </button>
+              <button
+                class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-blue-50 hover:text-blue-700 transition cursor-pointer"
                 :class="{ 'text-blue-600 font-bold bg-blue-50/50': modoColor === 'municipios' }"
                 @click="cambiarModoColor('municipios')"
               >
                 <span>🎨</span>
-                <span>5 Municipios</span>
+                <span>27 Municipios</span>
               </button>
               <button
                 class="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-amber-50 hover:text-amber-700 transition cursor-pointer"
@@ -716,6 +717,7 @@ import 'leaflet.markercluster/dist/MarkerCluster.css'
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css'
 import 'leaflet.markercluster'
 import { useMapaStore } from '@/stores/mapa'
+import { SUBREGIONES_CALDAS, MUNICIPIOS_CALDAS, SUBREGION_COLOR_MAP } from '@/constants/caldas'
 
 const mapaStore = useMapaStore()
 
@@ -746,7 +748,8 @@ function toggleFiltroMapa(campo, valor) {
 const wrapperRoot          = ref(null)
 const mapContainer         = ref(null)
 const capaBase             = ref('topo') // 'topo' | 'calles' | 'osm' | 'satelite' | 'oscuro' | 'vectorial'
-const modoColor            = ref('municipios') // 'municipios' | 'subregiones' | 'oportunidad' | 'simpatizantes'
+const modoColor            = ref('subregiones') // 'subregiones' | 'municipios' | 'oportunidad' | 'simpatizantes'
+const subregionFiltro      = ref(null)
 const modoPines            = ref('estandar') // 'estandar' | 'semaforo'
 const comunaFiltro         = ref(null)
 const leyendaAbierta       = ref(false)
@@ -757,10 +760,15 @@ const tarjetaResumenAbierta = ref(true)
 const mostrarPinesSubregion = ref(false)
 
 const MODOS_COLOR = {
+  subregiones: {
+    icono: '🗺️',
+    label: '6 Subregiones',
+    tituloLeyenda: '6 Subregiones de Caldas',
+  },
   municipios: {
     icono: '🎨',
-    label: '5 Municipios',
-    tituloLeyenda: 'Municipios Centro Sur',
+    label: '27 Municipios',
+    tituloLeyenda: '27 Municipios de Caldas',
   },
   oportunidad: {
     icono: '⭐',
@@ -832,37 +840,37 @@ const TILE_LAYERS = {
   },
 }
 
-/* ── Subregión Centro Sur de Caldas ─────────────────────────── */
-const SUBREGIONES = {
-  'centro sur': {
-    nombre: 'Centro Sur',
-    color: '#3b82f6', // Azul
-    municipios: ['manizales', 'villamaria', 'chinchina', 'palestina', 'neira']
-  }
-}
+/* ── 6 Subregiones y 27 Municipios de Caldas ────────────────── */
+const SUBREGIONES = Object.fromEntries(
+  SUBREGIONES_CALDAS.map(s => [
+    s.key.toLowerCase(),
+    {
+      nombre: s.label,
+      color: s.color,
+      municipios: MUNICIPIOS_CALDAS.filter(m => m.subregion === s.key).map(m => m.key.toLowerCase()),
+    },
+  ])
+)
 
 const listaSubregiones = Object.values(SUBREGIONES)
 
 function getSubregionDeMunicipio(nombreMuni) {
-  return SUBREGIONES['centro sur']
+  const n = norm(nombreMuni)
+  const found = MUNICIPIOS_CALDAS.find(m => norm(m.label) === n || norm(m.key) === n)
+  const subKey = (found?.subregion || 'Centro Sur').toLowerCase()
+  return SUBREGIONES[subKey] || SUBREGIONES['centro sur']
 }
 
-/* ── 5 Colores Armónicos para Municipios de Centro Sur ──────── */
-const MUNICIPIO_COLORES = {
-  'manizales':   '#2563eb',
-  'villamaria':  '#16a34a',
-  'chinchina':   '#8b5cf6',
-  'palestina':   '#e11d48',
-  'neira':       '#0284c7',
-}
+/* ── Colores para los 27 Municipios de Caldas ───────────────── */
+const MUNICIPIO_COLORES = Object.fromEntries(
+  MUNICIPIOS_CALDAS.map(m => [norm(m.label), m.color])
+)
 
-const listaMunicipiosColor = [
-  { nombre: 'Manizales',  color: '#2563eb' },
-  { nombre: 'Villamaría', color: '#16a34a' },
-  { nombre: 'Chinchiná',  color: '#8b5cf6' },
-  { nombre: 'Palestina',  color: '#e11d48' },
-  { nombre: 'Neira',      color: '#0284c7' },
-]
+const listaMunicipiosColor = MUNICIPIOS_CALDAS.map(m => ({
+  nombre: m.label,
+  color: m.color,
+  subregion: m.subregion,
+}))
 
 const PALETA_FALLBACK = [
   '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4',
@@ -988,45 +996,55 @@ const colorMunicipioActual = computed(() => {
 })
 
 const subregionActual = computed(() => {
-  return { nombre: 'Subregión Centro Sur', color: '#2563eb' }
+  if (!esDepartamento.value && props.territorioActual) {
+    const sub = getSubregionDeMunicipio(props.territorioActual.nombre)
+    return { nombre: `Subregión ${sub.nombre}`, color: sub.color }
+  }
+  if (subregionFiltro.value) {
+    return { nombre: `Subregión ${subregionFiltro.value}`, color: SUBREGION_COLOR_MAP[subregionFiltro.value] || '#2563eb' }
+  }
+  return { nombre: 'Departamento de Caldas (6 Subregiones)', color: '#2563eb' }
 })
 
 const censoDisplay = computed(() => {
+  if (props.estadisticas?.total_censo > 0) return Number(props.estadisticas.total_censo)
   if (!esDepartamento.value && props.territorioActual) {
     const censoPuestos = props.puestos.reduce((s, p) => s + Number(p.censo_total ?? p.censo ?? 0), 0)
     if (censoPuestos > 0) return censoPuestos
-    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.total || 14895
+    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.total || 0
   }
-  return 479570
+  return 828671
 })
 const mujeresDisplay = computed(() => {
+  if (props.estadisticas?.total_mujeres > 0) return Number(props.estadisticas.total_mujeres)
   if (!esDepartamento.value && props.territorioActual) {
     const mPuestos = props.puestos.reduce((s, p) => s + Number(p.mujeres ?? 0), 0)
     if (mPuestos > 0) return mPuestos
-    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.mujeres || 7000
+    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.mujeres || 0
   }
-  return 250206
+  return 421350
 })
 const hombresDisplay = computed(() => {
+  if (props.estadisticas?.total_hombres > 0) return Number(props.estadisticas.total_hombres)
   if (!esDepartamento.value && props.territorioActual) {
     const hPuestos = props.puestos.reduce((s, p) => s + Number(p.hombres ?? 0), 0)
     if (hPuestos > 0) return hPuestos
-    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.hombres || 7895
+    return DEMOGRAFIA_CENTRO_SUR[norm(props.territorioActual.nombre)]?.hombres || 0
   }
-  return 229364
+  return 407321
 })
 const pctMujeres = computed(() => {
   const tot = censoDisplay.value || 1
   return Math.round((mujeresDisplay.value / tot) * 100)
 })
 const puestosCountDisplay = computed(() => {
-  if (esDepartamento.value) return 137
-  if (esManizales.value) return props.puestos.length || 92
+  if (props.estadisticas?.total_puestos > 0) return Number(props.estadisticas.total_puestos)
+  if (esDepartamento.value) return 339
   return props.puestos.length || 0
 })
 const mesasDisplay = computed(() => {
-  if (esDepartamento.value) return 1404
-  if (esManizales.value) return props.puestos.reduce((s, p) => s + (p.total_mesas || 0), 0) || 1013
+  if (props.estadisticas?.total_mesas > 0) return Number(props.estadisticas.total_mesas)
+  if (esDepartamento.value) return 2492
   return props.puestos.reduce((s, p) => s + (p.total_mesas || 0), 0) || 0
 })
 
@@ -1247,6 +1265,30 @@ function filtrarPorComuna(comuna) {
   renderPuestos()
 }
 
+function seleccionarSubregionRapida(subKey) {
+  if (!esDepartamento.value) {
+    emit('click-territorio', 1)
+  }
+  subregionFiltro.value = subregionFiltro.value === subKey ? null : subKey
+  renderMunicipios()
+  if (geojsonLayer && map) {
+    if (subregionFiltro.value) {
+      const bounds = L.latLngBounds([])
+      geojsonLayer.eachLayer(layer => {
+        if (layer.feature?.properties?._subregion?.nombre === subregionFiltro.value) {
+          bounds.extend(layer.getBounds())
+        }
+      })
+      if (bounds.isValid()) {
+        map.fitBounds(bounds, { padding: [45, 70], animate: true, duration: 0.9 })
+      }
+    } else {
+      const b = geojsonLayer.getBounds()
+      if (b.isValid()) map.fitBounds(b, { padding: [35, 65], animate: true, duration: 0.9 })
+    }
+  }
+}
+
 function cambiarModoColor(modo) {
   modoColor.value = modo
   menuModosAbierto.value = false
@@ -1272,7 +1314,13 @@ function togglePanelResumen() {
 
 function volverADepartamento() {
   detenerAutoTour()
+  subregionFiltro.value = null
   emit('click-territorio', 1)
+  renderMunicipios()
+  if (geojsonLayer && map) {
+    const b = geojsonLayer.getBounds()
+    if (b.isValid()) map.fitBounds(b, { padding: [35, 65], animate: true, duration: 0.9 })
+  }
 }
 
 function zoomAMunicipioPorNombre(nombre) {
@@ -1457,9 +1505,9 @@ function togglePantallaCompleta() {
 /* ── Init Mapa Leaflet ─────────────────────────────────────── */
 onMounted(async () => {
   map = L.map(mapContainer.value, {
-    center: [5.0689, -75.5174],
-    zoom: 11,
-    minZoom: 9,
+    center: [5.29, -75.32],
+    zoom: 9,
+    minZoom: 8,
     maxZoom: 19,
     zoomControl: false,
     preferCanvas: true, // Aceleración por hardware GPU para 60 FPS
@@ -1546,12 +1594,15 @@ function renderMunicipios() {
       const strokeColor = isVector ? '#ffffff' : (capaBase.value === 'oscuro' ? '#38bdf8' : (capaBase.value === 'satelite' ? '#ffffff' : '#ffffff'))
 
       if (esDepartamento.value) {
+        const subCoincide = !subregionFiltro.value || p._subregion?.nombre === subregionFiltro.value
         return {
           fillColor,
-          fillOpacity: isVector ? 0.85 : (capaBase.value === 'satelite' ? 0.22 : (capaBase.value === 'oscuro' ? 0.35 : 0.28)),
+          fillOpacity: subCoincide
+            ? (isVector ? 0.85 : (capaBase.value === 'satelite' ? 0.25 : (capaBase.value === 'oscuro' ? 0.40 : 0.34)))
+            : 0.06,
           color: strokeColor,
-          weight: isVector ? 2 : 1.8,
-          opacity: 1,
+          weight: subCoincide ? (isVector ? 2 : 1.8) : 0.8,
+          opacity: subCoincide ? 1 : 0.4,
         }
       } else {
         return {

@@ -175,46 +175,46 @@
       <!-- 2. BARRA DE SEGMENTADORES (SLICERS POWER BI) -->
       <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <!-- Slicer de los 5 Municipios de Centro Sur -->
+          <!-- Slicer de las 6 Subregiones de Caldas -->
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mr-2">
-              Municipio:
+              Subregión:
             </span>
             <button
               type="button"
               class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border"
-              :class="!filtroMunicipio
+              :class="!filtroSubregion && !filtroMunicipio
                 ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'"
-              @click="seleccionarMunicipioSlicer('')"
+              @click="seleccionarSubregionSlicer('')"
             >
-              Todos Centro Sur ({{ mapa.puestos.length }})
+              Todo Caldas ({{ mapa.puestos.length }})
             </button>
 
             <button
-              v-for="m in municipiosSlicer"
-              :key="m.key"
+              v-for="sub in subregionesSlicer"
+              :key="sub.key"
               type="button"
               class="px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border flex items-center gap-1.5"
-              :class="filtroMunicipio === m.key
+              :class="filtroSubregion === sub.key
                 ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'"
-              @click="seleccionarMunicipioSlicer(m.key)"
+              @click="seleccionarSubregionSlicer(sub.key)"
             >
-              <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: m.color }" />
-              <span>{{ m.label }}</span>
+              <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: sub.color }" />
+              <span>{{ sub.label }}</span>
               <span
                 class="text-[10px] px-1.5 py-0.2 rounded-full font-black"
-                :class="filtroMunicipio === m.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
+                :class="filtroSubregion === sub.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'"
               >
-                {{ m.count }}
+                {{ sub.count }}
               </span>
             </button>
           </div>
 
           <!-- Limpiar filtros -->
           <button
-            v-if="filtroMunicipio || filtroComuna || filtroEstadoSimp || busquedaTexto"
+            v-if="filtroSubregion || filtroMunicipio || filtroComuna || filtroEstadoSimp || busquedaTexto"
             type="button"
             class="text-xs font-bold text-rose-600 hover:text-rose-800 px-2.5 py-1 rounded-lg hover:bg-rose-50 transition cursor-pointer"
             @click="limpiarFiltrosTabla"
@@ -223,8 +223,22 @@
           </button>
         </div>
 
-        <!-- Segunda fila de filtros: Comuna/Zona + Estado + Buscador Global de Celdas -->
+        <!-- Segunda fila de filtros: Municipio (27) + Comuna/Zona + Estado + Buscador Global de Celdas -->
         <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center gap-3">
+          <!-- Selector de Municipio (27 de Caldas o filtrados por subregión) -->
+          <div class="flex items-center gap-2">
+            <label class="text-xs font-bold text-slate-600">Municipio:</label>
+            <select
+              v-model="filtroMunicipio"
+              class="bg-slate-50 border border-slate-300 text-slate-800 text-xs font-semibold rounded-xl px-3 py-2 outline-none focus:border-blue-500 focus:bg-white min-w-[210px]"
+              @change="filtroComuna = ''"
+            >
+              <option value="">Todos ({{ municipiosSlicer.length }} municipios)</option>
+              <option v-for="m in municipiosSlicer" :key="m.key" :value="m.key">
+                {{ m.label }} — {{ m.subregion }} ({{ m.count }})
+              </option>
+            </select>
+          </div>
           <!-- Selector de Comuna / Corregimiento -->
           <div v-if="hojaActiva !== 'simpatizantes'" class="flex items-center gap-2">
             <label class="text-xs font-bold text-slate-600">Comuna / Corregimiento:</label>
@@ -714,6 +728,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMapaStore } from '@/stores/mapa'
+import { SUBREGIONES_CALDAS, MUNICIPIOS_CALDAS, getSubregionDeMunicipio } from '@/constants/caldas'
 import api from '@/services/api'
 
 const router = useRouter()
@@ -721,6 +736,7 @@ const mapa   = useMapaStore()
 
 const hojaActiva              = ref('puestos') // 'puestos' | 'resumen' | 'simpatizantes'
 const mostrarColumnasTecnicas = ref(false)
+const filtroSubregion         = ref('')
 const filtroMunicipio         = ref('')
 const filtroComuna         = ref('')
 const filtroEstadoSimp     = ref('')
@@ -752,13 +768,7 @@ async function guardarMetaPuestoInline(puestoId) {
 const listaSimpatizantes   = ref([])
 const loadingSimpatizantes = ref(false)
 
-const MUNICIPIOS_META = [
-  { key: 'MANIZALES',  label: 'Manizales',  color: '#2563eb' },
-  { key: 'VILLAMARIA', label: 'Villamaría', color: '#16a34a' },
-  { key: 'CHINCHINA',  label: 'Chinchiná',  color: '#8b5cf6' },
-  { key: 'NEIRA',      label: 'Neira',      color: '#0284c7' },
-  { key: 'PALESTINA',  label: 'Palestina',  color: '#e11d48' },
-]
+const MUNICIPIOS_META = MUNICIPIOS_CALDAS
 
 function norm(s) {
   return String(s || '')
@@ -768,12 +778,27 @@ function norm(s) {
     .trim()
 }
 
-const municipiosSlicer = computed(() => {
-  return MUNICIPIOS_META.map(m => {
-    const count = mapa.puestos.filter(p => norm(p.municipio) === m.key).length
-    return { ...m, count }
+const subregionesSlicer = computed(() => {
+  return SUBREGIONES_CALDAS.map(sub => {
+    const count = mapa.puestos.filter(p => (p.subregion || getSubregionDeMunicipio(p.municipio)) === sub.key).length
+    return { ...sub, count }
   })
 })
+
+const municipiosSlicer = computed(() => {
+  return MUNICIPIOS_META
+    .filter(m => !filtroSubregion.value || m.subregion === filtroSubregion.value)
+    .map(m => {
+      const count = mapa.puestos.filter(p => norm(p.municipio) === m.key).length
+      return { ...m, count }
+    })
+})
+
+function seleccionarSubregionSlicer(key) {
+  filtroSubregion.value = filtroSubregion.value === key ? '' : key
+  filtroMunicipio.value = ''
+  filtroComuna.value = ''
+}
 
 function seleccionarMunicipioSlicer(key) {
   filtroMunicipio.value = filtroMunicipio.value === key ? '' : key
@@ -781,6 +806,7 @@ function seleccionarMunicipioSlicer(key) {
 }
 
 function limpiarFiltrosTabla() {
+  filtroSubregion.value  = ''
   filtroMunicipio.value  = ''
   filtroComuna.value     = ''
   filtroEstadoSimp.value = ''
@@ -790,8 +816,10 @@ function limpiarFiltrosTabla() {
 const comunasUnicas = computed(() => {
   const set = new Set()
   mapa.puestos.forEach(p => {
-    if (!filtroMunicipio.value || norm(p.municipio) === filtroMunicipio.value) {
-      if (p.comuna) set.add(p.comuna)
+    const subOk = !filtroSubregion.value || (p.subregion || getSubregionDeMunicipio(p.municipio)) === filtroSubregion.value
+    const munOk = !filtroMunicipio.value || norm(p.municipio) === filtroMunicipio.value
+    if (subOk && munOk && p.comuna) {
+      set.add(p.comuna)
     }
   })
   return Array.from(set).sort()
@@ -799,6 +827,10 @@ const comunasUnicas = computed(() => {
 
 const puestosFiltradosTabla = computed(() => {
   let rows = [...mapa.puestos]
+
+  if (filtroSubregion.value) {
+    rows = rows.filter(p => (p.subregion || getSubregionDeMunicipio(p.municipio)) === filtroSubregion.value)
+  }
 
   if (filtroMunicipio.value) {
     rows = rows.filter(p => norm(p.municipio) === filtroMunicipio.value)

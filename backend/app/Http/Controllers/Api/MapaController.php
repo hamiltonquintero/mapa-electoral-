@@ -22,11 +22,69 @@ class MapaController extends Controller
     use AppliesUserScope;
 
     private const METAS_BASE_MUNICIPIO = [
-        'MANIZALES'  => 1500,
-        'VILLAMARIA' => 450,
-        'CHINCHINA'  => 420,
-        'NEIRA'      => 220,
-        'PALESTINA'  => 180,
+        // Centro Sur
+        'MANIZALES'   => 1500,
+        'VILLAMARIA'  => 450,
+        'CHINCHINA'   => 420,
+        'NEIRA'       => 220,
+        'PALESTINA'   => 180,
+        // Magdalena Caldense
+        'LA DORADA'   => 500,
+        'SAMANA'      => 180,
+        'VICTORIA'    => 100,
+        'NORCASIA'    => 90,
+        // Alto Occidente
+        'RIOSUCIO'    => 380,
+        'SUPIA'       => 240,
+        'FILADELFIA'  => 110,
+        'MARMATO'     => 100,
+        'LA MERCED'   => 80,
+        // Bajo Occidente
+        'ANSERMA'     => 280,
+        'VITERBO'     => 150,
+        'RISARALDA'   => 120,
+        'BELALCAZAR'  => 120,
+        'SAN JOSE'    => 70,
+        // Norte
+        'AGUADAS'     => 200,
+        'SALAMINA'    => 160,
+        'PACORA'      => 130,
+        'ARANZAZU'    => 120,
+        // Alto Oriente
+        'PENSILVANIA' => 180,
+        'MANZANARES'  => 160,
+        'MARQUETALIA' => 140,
+        'MARULANDA'   => 50,
+    ];
+
+    private const SUBREGION_POR_MUNICIPIO = [
+        'MANIZALES'   => 'Centro Sur',
+        'VILLAMARIA'  => 'Centro Sur',
+        'CHINCHINA'   => 'Centro Sur',
+        'NEIRA'       => 'Centro Sur',
+        'PALESTINA'   => 'Centro Sur',
+        'FILADELFIA'  => 'Alto Occidente',
+        'LA MERCED'   => 'Alto Occidente',
+        'MARMATO'     => 'Alto Occidente',
+        'RIOSUCIO'    => 'Alto Occidente',
+        'SUPIA'       => 'Alto Occidente',
+        'ANSERMA'     => 'Bajo Occidente',
+        'BELALCAZAR'  => 'Bajo Occidente',
+        'RISARALDA'   => 'Bajo Occidente',
+        'SAN JOSE'    => 'Bajo Occidente',
+        'VITERBO'     => 'Bajo Occidente',
+        'AGUADAS'     => 'Norte',
+        'ARANZAZU'    => 'Norte',
+        'PACORA'      => 'Norte',
+        'SALAMINA'    => 'Norte',
+        'MANZANARES'  => 'Alto Oriente',
+        'MARQUETALIA' => 'Alto Oriente',
+        'MARULANDA'   => 'Alto Oriente',
+        'PENSILVANIA' => 'Alto Oriente',
+        'LA DORADA'   => 'Magdalena Caldense',
+        'NORCASIA'    => 'Magdalena Caldense',
+        'SAMANA'      => 'Magdalena Caldense',
+        'VICTORIA'    => 'Magdalena Caldense',
     ];
 
     public function __construct(private HierarchyService $hierarchy) {}
@@ -224,10 +282,12 @@ class MapaController extends Controller
             ->keyBy(fn($r) => $this->normalizarMunicipioKey($r->municipio));
 
         $data = $hijos->map(function ($hijo) use ($conteos, $respMunicipios) {
+            $muniKey = $this->normalizarMunicipioKey($hijo->nombre);
             return [
                 'id' => $hijo->id,
                 'nombre' => $hijo->nombre,
                 'tipo' => $hijo->tipo,
+                'subregion' => self::SUBREGION_POR_MUNICIPIO[$muniKey] ?? null,
                 'codigo' => $hijo->codigo_divipola,
                 'nivel' => $hijo->nivel,
                 'padre_id' => $hijo->padre_id,
@@ -475,6 +535,7 @@ class MapaController extends Controller
                 'id' => $puesto->id,
                 'territorio_id' => $puesto->territorio_id,
                 'departamento' => 'CALDAS',
+                'subregion' => self::SUBREGION_POR_MUNICIPIO[$muniKey] ?? 'Caldas',
                 'municipio' => $muniUpper,
                 'nombre' => $puesto->nombre,
                 'codigo' => $puesto->codigo_registraduria,

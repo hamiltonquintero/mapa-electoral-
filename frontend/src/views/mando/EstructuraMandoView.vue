@@ -29,7 +29,7 @@
               @click="tabActiva = 'municipios'"
             >
               <span>🏛️</span>
-              <span>Municipios (5)</span>
+              <span>Municipios ({{ balanceMunicipios.length }})</span>
             </button>
 
             <button
@@ -1360,6 +1360,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useMapaStore } from '@/stores/mapa'
+import { MUNICIPIOS_CALDAS } from '@/constants/caldas'
 import api from '@/services/api'
 
 const mapa = useMapaStore()
@@ -1418,13 +1419,7 @@ async function guardarMetaPuestoInline(puestoId) {
   }
 }
 
-const MUNICIPIOS_META = [
-  { key: 'MANIZALES',  label: 'Manizales',  color: '#2563eb', metaBase: 1500 },
-  { key: 'VILLAMARIA', label: 'Villamaría', color: '#16a34a', metaBase: 450 },
-  { key: 'CHINCHINA',  label: 'Chinchiná',  color: '#8b5cf6', metaBase: 420 },
-  { key: 'NEIRA',      label: 'Neira',      color: '#0284c7', metaBase: 220 },
-  { key: 'PALESTINA',  label: 'Palestina',  color: '#e11d48', metaBase: 180 },
-]
+const MUNICIPIOS_META = MUNICIPIOS_CALDAS
 
 function norm(s) {
   return String(s || '')
