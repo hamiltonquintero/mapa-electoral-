@@ -65,6 +65,15 @@
             <span>{{ loading ? 'Iniciando sesión…' : 'Iniciar sesión' }}</span>
           </button>
         </form>
+
+        <div class="mt-5 pt-4 border-t border-gray-100 text-center">
+          <p class="text-xs text-gray-500">
+            ¿Eres colaborador de la campaña?
+            <RouterLink to="/registro-colaborador" class="font-bold text-primary-600 hover:underline">
+              Regístrate aquí para cargar tus referidos →
+            </RouterLink>
+          </p>
+        </div>
       </div>
 
       <p class="text-center text-xs text-gray-400 mt-6">
@@ -76,7 +85,7 @@
 
 <script setup>
 import { ref, reactive } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { MapPinIcon, EyeIcon, EyeSlashIcon } from '@heroicons/vue/24/outline'
 import LoadingSpinner from '@/components/ui/LoadingSpinner.vue'
@@ -111,7 +120,8 @@ async function handleLogin() {
       router.push({ name: 'login-2fa', query: { temp: result.tempToken } })
     } else {
       const redirect = router.currentRoute.value.query.redirect
-      router.push(redirect ? String(redirect) : '/mapa')
+      const destino = auth.isReferidor ? '/mis-referidos' : (redirect ? String(redirect) : '/mapa')
+      router.push(destino)
     }
   } catch (e) {
     const status = e?.response?.status

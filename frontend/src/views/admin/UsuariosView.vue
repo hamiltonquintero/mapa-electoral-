@@ -10,9 +10,18 @@
           <option v-for="r in rolesDisponibles" :key="r.name" :value="r.name">{{ r.name }}</option>
         </select>
       </div>
-      <button v-if="auth.hasPermission('usuario.crear')" class="btn-primary btn-sm" @click="abrirCrear">
-        <PlusIcon class="w-4 h-4" /> Nuevo usuario
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer"
+          @click="copiarEnlaceColaboradores"
+        >
+          🔗 Copiar enlace de registro colaboradores
+        </button>
+        <button v-if="auth.hasPermission('usuario.crear')" class="btn-primary btn-sm" @click="abrirCrear">
+          <PlusIcon class="w-4 h-4" /> Nuevo usuario
+        </button>
+      </div>
     </div>
 
     <!-- Tabla -->
@@ -23,6 +32,7 @@
           <tr class="border-b border-gray-200 bg-gray-50">
             <th class="text-left px-4 py-3 font-medium text-gray-600">Usuario</th>
             <th class="text-left px-4 py-3 font-medium text-gray-600">Rol</th>
+            <th class="text-left px-4 py-3 font-medium text-gray-600">Referidos / Meta</th>
             <th class="text-left px-4 py-3 font-medium text-gray-600 hidden lg:table-cell">Territorios</th>
             <th class="text-left px-4 py-3 font-medium text-gray-600 hidden md:table-cell">2FA</th>
             <th class="text-left px-4 py-3 font-medium text-gray-600">Estado</th>
@@ -37,11 +47,56 @@
                 <div>
                   <p class="font-medium text-gray-900">{{ u.name }}</p>
                   <p class="text-xs text-gray-500">{{ u.email }}</p>
+                  <p v-if="u.cedula || u.municipio" class="text-[11px] text-slate-500 mt-0.5">
+                    <span v-if="u.cedula" class="font-mono">CC {{ u.cedula }}</span>
+                    <span v-if="u.municipio"> · {{ u.municipio }}</span>
+                    <span v-if="u.comuna"> ({{ u.comuna }})</span>
+                    <span v-if="u.dependencia" class="text-blue-700 font-semibold"> · {{ u.dependencia }}</span>
+                  </p>
                 </div>
               </div>
             </td>
             <td class="px-4 py-3">
-              <span class="badge badge-blue">{{ u.roles?.[0]?.name ?? '—' }}</span>
+              <span class="badge" :class="u.roles?.[0]?.name === 'Referidor' ? 'badge-green' : 'badge-blue'">
+                {{ u.roles?.[0]?.name ?? '—' }}
+              </span>
+            </td>
+            <td class="px-4 py-3 whitespace-nowrap">
+              <form
+                v-if="editandoMetaUserId === u.id"
+                class="inline-flex items-center gap-1"
+                @submit.prevent="guardarMetaUsuario(u)"
+              >
+                <input
+                  v-model.number="metaUserValor"
+                  type="number"
+                  min="1"
+                  max="10000"
+                  class="w-16 px-1.5 py-0.5 text-xs font-mono font-bold border border-blue-400 rounded bg-white outline-none"
+                  autofocus
+                />
+                <button
+                  type="submit"
+                  :disabled="guardandoMetaUser"
+                  class="px-1.5 py-0.5 text-[10px] font-bold bg-blue-600 text-white rounded hover:bg-blue-700 cursor-pointer"
+                >✓</button>
+                <button
+                  type="button"
+                  class="px-1.5 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded hover:bg-slate-300 cursor-pointer"
+                  @click="editandoMetaUserId = null"
+                >✕</button>
+              </form>
+              <div v-else class="flex items-center gap-1.5 text-xs">
+                <span class="font-mono font-bold text-slate-900">
+                  {{ u.referidos_count ?? 0 }} / {{ u.meta_referidos ?? 15 }}
+                </span>
+                <button
+                  type="button"
+                  title="Cambiar meta de referidos de este usuario"
+                  class="px-1 py-0.5 rounded hover:bg-blue-50 text-blue-600 text-[11px] cursor-pointer"
+                  @click="iniciarEdicionMeta(u)"
+                >✏️</button>
+              </div>
             </td>
             <td class="px-4 py-3 text-gray-500 text-xs hidden lg:table-cell">
               {{ u.territorios_count ?? 0 }} asignado(s)
@@ -73,7 +128,7 @@
             </td>
           </tr>
           <tr v-if="!usuarios.length">
-            <td colspan="6" class="px-4 py-10 text-center text-sm text-gray-400">Sin usuarios</td>
+            <td colspan="7" class="px-4 py-10 text-center text-sm text-gray-400">Sin usuarios</td>
           </tr>
         </tbody>
       </table>
@@ -106,6 +161,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { usuarioService } from '@/services/adminService'
+import api                from '@/services/api'
 import { useAuthStore }   from '@/stores/auth'
 import { useToastStore }  from '@/stores/toast'
 import LoadingSpinner  from '@/components/ui/LoadingSpinner.vue'
@@ -125,6 +181,36 @@ const showModal         = ref(false)
 const showConfirm       = ref(false)
 const usuarioEditar     = ref(null)
 const usuarioEliminar   = ref(null)
+const editandoMetaUserId = ref(null)
+const metaUserValor      = ref(15)
+const guardandoMetaUser  = ref(false)
+
+function copiarEnlaceColaboradores() {
+  const url = `${window.location.origin}/registro-colaborador`
+  navigator.clipboard?.writeText(url)
+    .then(() => toasts.success(`Enlace copiado: ${url}`))
+    .catch(() => toasts.info(url))
+}
+
+function iniciarEdicionMeta(u) {
+  editandoMetaUserId.value = u.id
+  metaUserValor.value = Number(u.meta_referidos ?? 15)
+}
+
+async function guardarMetaUsuario(u) {
+  if (!metaUserValor.value || metaUserValor.value < 1) return
+  guardandoMetaUser.value = true
+  try {
+    await api.patch(`/usuarios/${u.id}/meta-referidos`, { meta_referidos: metaUserValor.value })
+    u.meta_referidos = Number(metaUserValor.value)
+    editandoMetaUserId.value = null
+    toasts.success('Meta de referidos actualizada')
+  } catch {
+    toasts.error('Error al actualizar la meta')
+  } finally {
+    guardandoMetaUser.value = false
+  }
+}
 
 const filtros = reactive({ buscar: '', rol: '' })
 

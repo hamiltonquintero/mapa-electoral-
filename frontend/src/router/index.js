@@ -17,6 +17,20 @@ const router = createRouter({
       component: () => import('@/views/auth/TwoFactorView.vue'),
       meta: { guest: true, transition: 'slide' },
     },
+    {
+      path: '/registro-colaborador',
+      name: 'registro-colaborador',
+      component: () => import('@/views/auth/RegistroColaboradorView.vue'),
+      meta: { guest: true, title: 'Registro de Colaboradores', transition: 'fade' },
+    },
+
+    /* ── Portal Aislado de Colaboradores (Mis Referidos) ───── */
+    {
+      path: '/mis-referidos',
+      name: 'mis-referidos',
+      component: () => import('@/views/referidos/MisReferidosView.vue'),
+      meta: { requiresAuth: true, title: 'Mis Referidos', allowReferidor: true },
+    },
 
     /* ── App shell ─────────────────────────────────────────── */
     {
@@ -169,12 +183,17 @@ router.beforeEach(async (to) => {
 
   // Ruta de guest con sesión activa
   if (to.meta.guest && auth.isAuthenticated) {
-    return { name: 'mapa' }
+    return auth.isReferidor ? { name: 'mis-referidos' } : { name: 'mapa' }
+  }
+
+  // Aislamiento estricto para rol Referidor (solo accede a su portal Mis Referidos y Perfil)
+  if (auth.isAuthenticated && auth.isReferidor && !to.meta.allowReferidor && to.name !== 'perfil') {
+    return { name: 'mis-referidos' }
   }
 
   // Verificar permiso específico
   if (to.meta.permission && !auth.hasPermission(to.meta.permission)) {
-    return { name: 'mapa' }
+    return auth.isReferidor ? { name: 'mis-referidos' } : { name: 'mapa' }
   }
 })
 

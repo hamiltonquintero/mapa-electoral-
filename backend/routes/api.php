@@ -14,17 +14,31 @@ Route::prefix('v1')->group(function () {
     // Ruta fallback para peticiones sin token
     Route::get('/login', fn() => response()->json(['message' => 'No autenticado.'], 401))->name('login');
 
-    // Autenticación
+    // Autenticación y Registro Público de Colaboradores
     Route::prefix('auth')->group(function () {
         Route::post('/login', [App\Http\Controllers\Api\AuthController::class, 'login'])
             ->middleware('throttle:login');
         Route::post('/verify-2fa', [App\Http\Controllers\Api\AuthController::class, 'verify2FA']);
+        Route::post('/registro-colaborador', [App\Http\Controllers\Api\ReferidoController::class, 'registrarColaborador'])
+            ->middleware('throttle:20,1');
         
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', [App\Http\Controllers\Api\AuthController::class, 'logout']);
             Route::post('/refresh', [App\Http\Controllers\Api\AuthController::class, 'refresh']);
             Route::get('/me', [App\Http\Controllers\Api\AuthController::class, 'me']);
         });
+    });
+
+    // Catálogo público de municipios de Caldas para el enlace de registro
+    Route::get('/publico/municipios', [App\Http\Controllers\Api\ReferidoController::class, 'municipiosPublicos']);
+
+    // Portal de Colaboradores / Referidores (aislado, accesible para cualquier usuario autenticado)
+    Route::prefix('referidos')->middleware('auth:sanctum')->group(function () {
+        Route::get('/catalogos', [App\Http\Controllers\Api\ReferidoController::class, 'catalogos']);
+        Route::get('/', [App\Http\Controllers\Api\ReferidoController::class, 'index']);
+        Route::post('/verificar-cedula', [App\Http\Controllers\Api\ReferidoController::class, 'verificarCedula'])
+            ->middleware('throttle:60,1');
+        Route::post('/', [App\Http\Controllers\Api\ReferidoController::class, 'store']);
     });
 
     // Gestión de 2FA
@@ -160,6 +174,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/{usuario}/rol', [App\Http\Controllers\Api\UsuarioController::class, 'asignarRol'])
                 ->middleware('permission:usuario.editar');
             Route::post('/{usuario}/territorios', [App\Http\Controllers\Api\UsuarioController::class, 'asignarTerritorios'])
+                ->middleware('permission:usuario.editar');
+            Route::patch('/{usuario}/meta-referidos', [App\Http\Controllers\Api\UsuarioController::class, 'actualizarMetaReferidos'])
                 ->middleware('permission:usuario.editar');
         });
 

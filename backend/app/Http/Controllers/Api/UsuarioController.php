@@ -16,14 +16,14 @@ class UsuarioController extends Controller
         $this->middleware('auth:sanctum');
         $this->middleware('permission:usuario.ver')->only(['index', 'show']);
         $this->middleware('permission:usuario.crear')->only(['store']);
-        $this->middleware('permission:usuario.editar')->only(['update', 'asignarRol', 'asignarTerritorios']);
+        $this->middleware('permission:usuario.editar')->only(['update', 'asignarRol', 'asignarTerritorios', 'actualizarMetaReferidos']);
         $this->middleware('permission:usuario.eliminar')->only(['destroy']);
     }
 
     public function index(Request $request)
     {
         $query = User::with(['roles', 'territorios:id,nombre,tipo'])
-            ->withCount('territorios');
+            ->withCount(['territorios', 'simpatizantesCreados as referidos_count']);
 
         if ($request->filled('buscar')) {
             $q = $request->buscar;
@@ -176,5 +176,28 @@ class UsuarioController extends Controller
             ->get();
 
         return response()->json(['message' => 'Roles disponibles', 'data' => $roles]);
+    }
+
+    /** Actualizar meta personal de referidos de un colaborador/usuario */
+    public function actualizarMetaReferidos(Request $request, User $usuario)
+    {
+        $validated = $request->validate([
+            'meta_referidos' => 'required|integer|min:1|max:10000',
+        ]);
+
+        $usuario->meta_referidos = (int) $validated['meta_referidos'];
+        $usuario->save();
+
+        Auditoria::registrar('meta_referidos_actualizada', 'users', (string) $usuario->id, [
+            'meta_referidos' => $usuario->meta_referidos,
+        ]);
+
+        return response()->json([
+            'message' => 'Meta de referidos actualizada.',
+            'data'    => [
+                'id'             => $usuario->id,
+                'meta_referidos' => $usuario->meta_referidos,
+            ],
+        ]);
     }
 }

@@ -24,6 +24,10 @@ export const useAuthStore = defineStore('auth', () => {
     roles.value.includes('Superadministrador'),
   )
 
+  const isReferidor = computed(() =>
+    roles.value.includes('Referidor') && !isSuperAdmin.value,
+  )
+
   /* ── Helpers ──────────────────────────────────────────────── */
   function hasPermission(permission) {
     if (isSuperAdmin.value) return true
@@ -86,8 +90,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     user, token, initialized, pendingEmail,
-    isAuthenticated, roles, permissions, isSuperAdmin,
+    isAuthenticated, roles, permissions, isSuperAdmin, isReferidor,
     hasPermission, hasRole,
-    init, login, verify2fa, logout,
+    init, login, verify2fa, logout, setSession: _setSession,
   }
 })
