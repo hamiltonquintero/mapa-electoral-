@@ -9,7 +9,7 @@
               Power BI · Excel Data Grid
             </span>
             <span class="text-xs text-slate-400 font-medium">
-              Censo Oficial Registraduría (DIVIPOLE 2026) · Subregión Centro Sur
+              Censo Oficial Registraduría (DIVIPOLE 2026) · Departamento de Caldas (27 Municipios)
             </span>
           </div>
           <h1 class="text-xl font-black tracking-tight text-white mt-1">
@@ -621,6 +621,35 @@
               </tr>
             </tbody>
           </table>
+
+          <!-- Paginación servidor para escalar a 100.000+ simpatizantes -->
+          <div
+            v-if="paginacionSimp && paginacionSimp.last_page > 1"
+            class="flex items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-200 text-xs"
+          >
+            <span class="text-slate-600 font-medium">
+              Página <strong>{{ paginacionSimp.current_page }}</strong> de <strong>{{ paginacionSimp.last_page }}</strong>
+              · Total en BD: <strong>{{ (paginacionSimp.total || 0).toLocaleString('es-CO') }}</strong> simpatizantes
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                :disabled="paginacionSimp.current_page <= 1 || loadingSimpatizantes"
+                @click="cargarSabanaSimpatizantes(paginacionSimp.current_page - 1)"
+              >
+                ← Anterior
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                :disabled="paginacionSimp.current_page >= paginacionSimp.last_page || loadingSimpatizantes"
+                @click="cargarSabanaSimpatizantes(paginacionSimp.current_page + 1)"
+              >
+                Siguiente →
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- =========================================================
@@ -628,7 +657,7 @@
              ========================================================= -->
         <div v-else class="overflow-x-auto flex-1">
           <div v-if="loadingSimpatizantes" class="py-20 text-center text-slate-500 text-sm">
-            Cargando sábana completa de simpatizantes de Centro Sur…
+            Cargando sábana de simpatizantes de Caldas…
           </div>
           <table v-else class="w-full border-collapse text-xs">
             <thead class="sticky top-0 z-20 bg-slate-800 text-white uppercase tracking-wider font-extrabold text-[11px]">
@@ -717,6 +746,35 @@
               </tr>
             </tbody>
           </table>
+
+          <!-- Paginación servidor para escalar a 100.000+ simpatizantes -->
+          <div
+            v-if="paginacionSimp && paginacionSimp.last_page > 1"
+            class="flex items-center justify-between px-4 py-3 bg-slate-50 border-t border-slate-200 text-xs"
+          >
+            <span class="text-slate-600 font-medium">
+              Página <strong>{{ paginacionSimp.current_page }}</strong> de <strong>{{ paginacionSimp.last_page }}</strong>
+              · Total en BD: <strong>{{ (paginacionSimp.total || 0).toLocaleString('es-CO') }}</strong> simpatizantes
+            </span>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                :disabled="paginacionSimp.current_page <= 1 || loadingSimpatizantes"
+                @click="cargarSabanaSimpatizantes(paginacionSimp.current_page - 1)"
+              >
+                ← Anterior
+              </button>
+              <button
+                type="button"
+                class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                :disabled="paginacionSimp.current_page >= paginacionSimp.last_page || loadingSimpatizantes"
+                @click="cargarSabanaSimpatizantes(paginacionSimp.current_page + 1)"
+              >
+                Siguiente →
+              </button>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -767,6 +825,7 @@ async function guardarMetaPuestoInline(puestoId) {
 
 const listaSimpatizantes   = ref([])
 const loadingSimpatizantes = ref(false)
+const paginacionSimp       = ref(null)
 
 const MUNICIPIOS_META = MUNICIPIOS_CALDAS
 
@@ -939,13 +998,14 @@ async function cambiarAHojaSimpatizantes() {
   }
 }
 
-async function cargarSabanaSimpatizantes() {
+async function cargarSabanaSimpatizantes(page = 1) {
   loadingSimpatizantes.value = true
   try {
     const { data } = await api.get('/simpatizantes', {
-      params: { por_pagina: 200 }
+      params: { page, por_pagina: 100 }
     })
     listaSimpatizantes.value = data.data ?? []
+    paginacionSimp.value = data.pagination ?? data.meta ?? null
   } catch (e) {
     console.error('Error cargando sábana de simpatizantes', e)
   } finally {

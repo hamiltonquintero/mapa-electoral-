@@ -17,14 +17,25 @@ class ReporteController extends Controller
         $this->middleware(['auth:sanctum', 'permission:reporte.ver']);
     }
 
+    private function territorialScopeIds(Request $request): ?array
+    {
+        $user = $request->user();
+        if (!$user || $user->hasRole('Superadministrador')) {
+            return null;
+        }
+        return $user->getAccessibleTerritoryIds();
+    }
+
     /** Tablero general: totales, evolución temporal y distribución */
     public function general(Request $request)
     {
         $campaniaId  = $request->get('campana_id');
         $candidatoId = $request->get('candidato_id');
         $dias        = (int) $request->get('dias', 30);
+        $scopeIds    = $this->territorialScopeIds($request);
 
         $base = Simpatizante::query()
+            ->when($scopeIds !== null, fn($q) => $q->whereIn('territorio_id', $scopeIds))
             ->when($campaniaId,  fn($q) => $q->where('campana_id', $campaniaId))
             ->when($candidatoId, fn($q) => $q->whereHas('candidatos', fn($r) => $r->where('candidatos.id', $candidatoId)));
 
@@ -45,8 +56,8 @@ class ReporteController extends Controller
             ->orderBy('fecha')
             ->get();
 
-        // Top 10 municipios — query directa en lugar de vista materializada PostgreSQL
-        $topMunicipios = DB::table('simpatizantes as s')
+        // Top 10 municipios sumando simpatizantes directos y de zonas/barrios hijos
+        $porHijo = DB::table('simpatizantes as s')
             ->join('territorios as t', 't.id', '=', 's.territorio_id')
             ->join('territorios as mun', function ($join) {
                 $join->on('mun.id', '=', 't.padre_id')
@@ -54,27 +65,29 @@ class ReporteController extends Controller
             })
             ->select('mun.nombre', DB::raw('COUNT(s.id) as total'))
             ->whereNull('s.deleted_at')
+            ->when($scopeIds !== null, fn($q) => $q->whereIn('s.territorio_id', $scopeIds))
             ->when($campaniaId,  fn($q) => $q->where('s.campana_id', $campaniaId))
             ->groupBy('mun.id', 'mun.nombre')
-            ->orderByDesc('total')
-            ->limit(10)
-            ->get()
-            ->concat(
-                // También los municipios que son directamente el territorio
-                DB::table('simpatizantes as s')
-                    ->join('territorios as t', 't.id', '=', 's.territorio_id')
-                    ->select('t.nombre', DB::raw('COUNT(s.id) as total'))
-                    ->where('t.tipo', 'municipio')
-                    ->whereNull('s.deleted_at')
-                    ->when($campaniaId, fn($q) => $q->where('s.campana_id', $campaniaId))
-                    ->groupBy('t.id', 't.nombre')
-                    ->orderByDesc('total')
-                    ->limit(10)
-                    ->get()
-            )
-            ->sortByDesc('total')
-            ->unique('nombre')
+            ->get();
+
+        $directos = DB::table('simpatizantes as s')
+            ->join('territorios as t', 't.id', '=', 's.territorio_id')
+            ->select('t.nombre', DB::raw('COUNT(s.id) as total'))
+            ->where('t.tipo', 'municipio')
+            ->whereNull('s.deleted_at')
+            ->when($scopeIds !== null, fn($q) => $q->whereIn('s.territorio_id', $scopeIds))
+            ->when($campaniaId, fn($q) => $q->where('s.campana_id', $campaniaId))
+            ->groupBy('t.id', 't.nombre')
+            ->get();
+
+        $acumuladoMunis = [];
+        foreach ($porHijo->concat($directos) as $row) {
+            $acumuladoMunis[$row->nombre] = ($acumuladoMunis[$row->nombre] ?? 0) + (int) $row->total;
+        }
+        arsort($acumuladoMunis);
+        $topMunicipios = collect($acumuladoMunis)
             ->take(10)
+            ->map(fn($total, $nombre) => ['nombre' => $nombre, 'total' => $total])
             ->values();
 
         // Capturas por digitador (top 10)
@@ -117,8 +130,11 @@ class ReporteController extends Controller
     public function calidadDatos(Request $request)
     {
         $campaniaId = $request->get('campana_id');
+        $scopeIds   = $this->territorialScopeIds($request);
 
-        $base = Simpatizante::when($campaniaId, fn($q) => $q->where('campana_id', $campaniaId));
+        $base = Simpatizante::query()
+            ->when($scopeIds !== null, fn($q) => $q->whereIn('territorio_id', $scopeIds))
+            ->when($campaniaId, fn($q) => $q->where('campana_id', $campaniaId));
 
         $total = (clone $base)->count();
 
@@ -155,6 +171,7 @@ class ReporteController extends Controller
         $campaniaId = $request->get('campana_id');
         $dias       = (int) $request->get('dias', 30);
         $desde      = Carbon::now()->subDays($dias);
+        $scopeIds   = $this->territorialScopeIds($request);
 
         $por_usuario = DB::table('simpatizantes as s')
             ->join('users as u', 'u.id', '=', 's.creado_por')
@@ -167,6 +184,7 @@ class ReporteController extends Controller
                 DB::raw('MAX(s.created_at) as ultimo_registro')
             )
             ->where('s.created_at', '>=', $desde)
+            ->when($scopeIds !== null, fn($q) => $q->whereIn('s.territorio_id', $scopeIds))
             ->when($campaniaId, fn($q) => $q->where('s.campana_id', $campaniaId))
             ->whereNull('s.deleted_at')
             ->groupBy('u.id', 'u.nombres', 'u.apellidos')

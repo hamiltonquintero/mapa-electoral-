@@ -6,7 +6,7 @@
         <div>
           <div class="flex items-center gap-2.5">
             <span class="px-2.5 py-0.5 rounded-md bg-blue-500/20 border border-blue-400/30 text-blue-300 text-[11px] font-black uppercase tracking-wider">
-              Cadena de Mando · Centro Sur
+              Cadena de Mando · Caldas (27 Municipios)
             </span>
             <span class="text-xs text-slate-400 font-medium">
               Control de Responsables por Municipio, Comuna, Puesto y Mesa
@@ -179,7 +179,7 @@
               : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'"
             @click="filtroMunicipio = ''"
           >
-            Todos Centro Sur
+            Todo Caldas (27)
           </button>
           <button
             v-for="m in MUNICIPIOS_META"
@@ -1940,7 +1940,7 @@ function generarLinkWhatsApp(resp, sectorTexto) {
   const numLimpio = String(resp.telefono || '').replace(/\D/g, '')
   const numFinal = numLimpio.startsWith('57') ? numLimpio : `57${numLimpio}`
   const msg = encodeURIComponent(
-    `Hola ${resp.nombre}, te escribimos desde el Comando Central Electoral (Centro Sur) para solicitar balance y reporte actualizado de ${sectorTexto}.`
+    `Hola ${resp.nombre}, te escribimos desde el Comando Central Electoral (Caldas) para solicitar balance y reporte actualizado de ${sectorTexto}.`
   )
   return `https://wa.me/${numFinal}?text=${msg}`
 }

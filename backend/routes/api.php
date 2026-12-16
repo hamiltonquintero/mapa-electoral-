@@ -167,8 +167,13 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('campanas', App\Http\Controllers\Api\CampanaController::class);
         Route::apiResource('candidatos', App\Http\Controllers\Api\CandidatoController::class);
         Route::apiResource('puestos-votacion', App\Http\Controllers\Api\PuestoVotacionController::class);
-        Route::post('responsables/masivo', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'storeMasivo']);
-        Route::apiResource('responsables', App\Http\Controllers\Api\ResponsableElectoralController::class)
-            ->except(['show']);
+        Route::get('responsables', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'index']);
+        Route::middleware('permission:simpatizante.editar')->group(function () {
+            Route::post('responsables/masivo', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'storeMasivo']);
+            Route::post('responsables', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'store']);
+            Route::put('responsables/{responsable}', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'update']);
+            Route::patch('responsables/{responsable}', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'update']);
+            Route::delete('responsables/{responsable}', [App\Http\Controllers\Api\ResponsableElectoralController::class, 'destroy']);
+        });
     });
 });

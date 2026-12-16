@@ -24,7 +24,7 @@
       <div class="flex items-center justify-between">
         <div>
           <h2 class="text-lg font-bold text-gray-900 leading-tight">
-            {{ territorioActual?.nombre ?? 'Centro Sur (Caldas)' }}
+            {{ territorioActual?.nombre ?? 'Caldas (27 Municipios)' }}
           </h2>
           <p class="text-xs text-gray-500 capitalize mt-0.5">
             {{ nivelLabel }}
@@ -340,7 +340,7 @@ watch(() => props.puestos, (p) => {
 const territorioActual = computed(() => props.territorio)
 
 const breadcrumbItems = computed(() => [
-  { id: null, nombre: 'Centro Sur' },
+  { id: null, nombre: 'Caldas' },
   ...props.breadcrumb,
   ...(props.territorio ? [props.territorio] : []),
 ])
@@ -348,7 +348,7 @@ const breadcrumbItems = computed(() => [
 const nivelLabel = computed(() => {
   const tipo = props.territorio?.tipo
   const labels = {
-    departamento: 'Subregión Centro Sur',
+    departamento: 'Departamento de Caldas',
     municipio:    'Municipio',
     vereda:       'Vereda',
     corregimiento:'Corregimiento',
